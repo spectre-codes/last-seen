@@ -1,13 +1,14 @@
 // The evening. The Sun, Moon, Venus and stars are where they really were at that place on that date;
 // the story only chooses the minute, by asking for a height of the Sun.
 import * as THREE from 'three';
+import { xyKmToLatlon } from '../model/geo.ts';
 import type { World } from '../render/world.ts';
 import { curve, lerp, smooth } from './curves.ts';
 import { heavens, whenSunAt } from './ephemeris.ts';
 
 // How a camera would expose each stage of dusk, as log2. Low: on the water. High: with the sunlit air in frame.
 const LOW = curve([[-14, 14.6], [-10, 12.6], [-8, 11.1], [-6, 9.15], [-3, 6.35], [0, 4.25], [4, 3.2], [9, 2.75]]);
-const HIGH = curve([[-14, 8.3], [-12, 7.9], [-9, 6.7], [-6, 5.8], [-3, 5.0], [0, 4.1], [4, 3.2], [9, 2.75]]);
+const HIGH = curve([[-14, 9.0], [-12, 8.5], [-9, 7.0], [-6, 5.8], [-3, 5.0], [0, 4.1], [4, 3.2], [9, 2.75]]);
 
 export class Evening {
   private readonly from: number;
@@ -27,19 +28,24 @@ export class Evening {
     return new Date(lerp(this.from, this.to, (this.top - alt) / (this.top - this.bottom)));
   }
 
-  set(sunAlt: number, altM: number): void {
+  set(sunAlt: number, cam: { x: number; y: number; alt: number; pitch: number }): void {
     const w = this.world;
-    if (Math.abs(sunAlt - this.last) > 0.004 || Number.isNaN(this.last)) {
-      this.last = sunAlt;
-      w.setHeavens(heavens(this.date(sunAlt), this.lat, this.lon));
+    // 200 km of travel tips the sky by almost two degrees, so the sky is worked out for where the camera is.
+    const key = sunAlt + cam.x * 0.009;
+    if (!(Math.abs(key - this.last) < 0.004)) {
+      this.last = key;
+      const [lat, lon] = xyKmToLatlon(cam.x, cam.y, this.lat, this.lon);
+      w.setHeavens(heavens(this.date(sunAlt), lat, lon));
     }
     const s = w.sunAlt;
-    const high = smooth(Math.log(4_000), Math.log(90_000), Math.log(Math.max(altM, 1)));
-    w.exposure = 2 ** lerp(LOW(s), HIGH(s), high);
+    // Looking straight down there is no bright air in the picture, and a camera opens up.
+    const high = smooth(Math.log(4_000), Math.log(90_000), Math.log(Math.max(cam.alt, 1))) * smooth(-0.95, -0.55, cam.pitch);
+    const down = smooth(-0.62, -1.0, cam.pitch) * smooth(500, 5000, cam.alt);
+    w.exposure = 2 ** (lerp(LOW(s), HIGH(s), high) + down * lerp(0.35, 1.7, smooth(0, -6, s)));
     const dusk = smooth(1, -7, s);
     w.grade.final.u.uBalance.value.set(lerp(1, 0.84, dusk), lerp(1, 0.98, dusk), lerp(1, 1.22, dusk));
-    w.starGain((0.16 * smooth(-1.5, -9, s) + 0.5 * high * smooth(4, -6, s)) / w.exposure, 0.2 / w.exposure);
-    w.seaU.uMoonLight.value.setScalar((0.0022 * smooth(0, -8, s)) / w.exposure);
+    w.starGain((0.16 * smooth(-1.5, -9, s) + 1.3 * high * smooth(4, -6, s)) / w.exposure, 0.2 / w.exposure);
+    w.seaU.uMoonLight.value.setScalar((lerp(0.008, 0.020, high) * smooth(0, -8, s)) / w.exposure);
   }
 }
 

@@ -59,9 +59,11 @@ addEventListener('resize', resize);
 resize();
 
 // ---------------------------------------------------------------- drawing the route
+let held: [number, number] | null = null;
 const toSea = (e: PointerEvent): [number, number] | null => {
   const r = canvas.getBoundingClientRect();
-  return world.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+  held = [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2];
+  return world.pick(...held);
 };
 canvas.addEventListener('pointerdown', (e) => {
   sound.start();
@@ -93,15 +95,20 @@ const mute = document.querySelector<HTMLButtonElement>('#mute')!;
 mute.addEventListener('click', () => {
   sound.start();
   sound.setMuted(!sound.muted);
-  mute.setAttribute('aria-pressed', String(sound.muted));
-  mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
+  mute.textContent = sound.muted ? 'Unmute' : 'Mute';
 });
 document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); tale.skip(); });
 document.querySelector('#acts')!.addEventListener('click', () => sound.start());
 
 // ---------------------------------------------------------------- the clock
-const frame = (dt: number): void => {
-  tale.step(dt);
+const frame = (dt: number, draw = true): void => {
+  tale.step(dt, draw);
+  if (!draw) return;
+  // The view may be panning under a held pointer, so keep steering between moves.
+  if (tale.drawing && held) {
+    const p = world.pick(...held);
+    if (p) tale.steer(...p);
+  }
   const s = tale.status();
   page.update(s);
   sound.update(s);
@@ -117,5 +124,6 @@ const tick = (now: number): void => {
 // ?step hands the clock to a script, for frame-exact screenshots and recordings.
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
+world.clouds.uniforms.uCloudAmount.value.set(0.55, 0.9, 1, 1);
 Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud } });
 document.documentElement.dataset.ready = 'yes';

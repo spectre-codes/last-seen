@@ -19,19 +19,22 @@ const float CB = 0.62, CT = 2.3;
 float cumulusCover(vec2 km) {
   vec4 a = texture(uCover, km / 61.0);
   float c = a.r * 0.62 + texture(uCover, km / 17.3 + 0.37).g * 0.38;
-  return smoothstep(1.0 - uCloudAmount.x, 1.0 - uCloudAmount.x + 0.22, c);
+  float big = smoothstep(1.0 - uCloudAmount.x, 1.0 - uCloudAmount.x + 0.22, c);
+  // Between the big ones, a scatter of small fair-weather puffs.
+  float small_ = 0.52 * smoothstep(0.60, 0.74, texture(uCover, km / 13.1 + 0.11).r) * smoothstep(0.34, 0.56, a.b);
+  return max(big, small_);
 }
-float cumulus(vec3 p, bool fine) {   // p.xz km on the ground, p.y height km
+float cumulus(vec3 p, bool fine, float far) {   // p.xz km on the ground, p.y height km
   float c = cumulusCover(p.xz);
   if (c <= 0.0) return 0.0;
   float top = CB + 0.25 + (CT - CB - 0.25) * c * c;
   float hf = (p.y - CB) / (top - CB);
   if (hf <= 0.0 || hf >= 1.0) return 0.0;
   float body = c * smoothstep(0.0, 0.08, hf) * (1.0 - smoothstep(0.35, 1.0, hf));
-  float n = texture(uPuff, p * vec3(0.62, 0.7, 0.62)).r;
-  float d = body - 0.55 * n;
-  if (fine && d > 0.0) d -= 0.22 * texture(uPuff, p * 3.1).g * (1.0 - body);
-  return max(0.0, d) * 34.0;
+  float n = texture(uPuff, p * vec3(0.52, 0.6, 0.52)).r;
+  float d = body - 0.52 * n;
+  if (fine && d > 0.0) d -= 0.16 * texture(uPuff, p * 2.3).g * (1.0 - body) * far;
+  return smoothstep(0.0, 0.30, d) * 11.0;
 }
 float highCloud(vec2 km) {
   vec2 q = mat2(0.9, 0.43, -0.43, 0.9) * km;
@@ -80,23 +83,28 @@ vec4 cloudsFrom(vec3 eye, vec3 d, float tMax, float jitter, int steps, int light
   else { t0 = 0.0; t1 = d.y < 0.0 && a.x > 0.0 ? a.x : b.y; }
   t1 = min(t1, tMax);
   if (b.y > 0.0 && t0 >= 0.0 && t1 > t0 && t0 < 220.0 + eye.y * 9.0) {
-    t1 = min(t1, t0 + 38.0);
-    float dt = (t1 - t0) / float(steps);
+    t1 = min(t1, t0 + 60.0);
+    // Steps grow with distance: fine where a cloud fills the screen, coarse at the horizon.
+    float grow = 1.6 / float(steps);
+    float cap = (t1 - t0) / (0.55 * float(steps));
     float dist = t0;
     float seen = 0.0;
+    float t = t0, dt = 0.0;
     for (int i = 0; i < steps; i++) {
-      float t = t0 + (float(i) + jitter) * dt;
+      dt = min(max(0.07, (t - (eye.y > CT ? t0 : 0.0)) * grow), max(cap, 0.07));
+      if (i == 0) t += jitter * dt; else t += dt;
+      if (t > t1) break;
       vec3 q = eye + d * t;
       float h = length(vec3(q.x, q.y + RG, q.z)) - RG;
       vec3 p = vec3(uCloudAt.x + q.x, h, uCloudAt.y + q.z);
-      float den = cumulus(p, true);
+      float den = cumulus(p, true, exp(-t / 14.0));
       if (den <= 0.0) continue;
       float od = 0.0;
       float ls = 0.10;
       vec3 lp = p;
       for (int j = 0; j < lightSteps; j++) {
         lp += uSun * ls;
-        od += cumulus(lp, false) * ls;
+        od += cumulus(lp, false, 0.0) * ls;
         ls *= 1.9;
       }
       float mu = dot(normalize(vec3(q.x, q.y + RG, q.z)), uSun);
@@ -153,7 +161,7 @@ float worley(vec3 p, int per) {
 }
 void main() {
   vec3 p = vec3(vUv, uZ);
-  float a = worley(p * 4.0, 4) * 0.6 + worley(p * 8.0, 8) * 0.28 + worley(p * 16.0, 16) * 0.12;
+  float a = worley(p * 4.0, 4) * 0.68 + worley(p * 9.0, 9) * 0.32;
   float b = worley(p * 6.0, 6) * 0.65 + worley(p * 12.0, 12) * 0.35;
   o = vec4(clamp(a * 1.25, 0.0, 1.0), clamp(b * 1.2, 0.0, 1.0), 0.0, 1.0);
 }`;
@@ -172,7 +180,7 @@ export class Clouds {
 
   constructor(renderer: THREE.WebGLRenderer, atmo: Atmosphere, sun: THREE.IUniform<THREE.Vector3>) {
     new Pass(NOISE2D, {}).render(renderer, this.cover);
-    const S = 48;
+    const S = 64;
     this.puff = new THREE.WebGL3DRenderTarget(S, S, S, { type: THREE.UnsignedByteType, depthBuffer: false });
     Object.assign(this.puff.texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     const p3 = new Pass(NOISE3D, { uZ: uni(0) });

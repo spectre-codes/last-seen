@@ -116,7 +116,7 @@ export class Page {
     put('buoy', 'Where it really was', a.truth, late, 'lost big', 30, -12);
     const corner = a.plan.reduce((m, p) => (p[1] > m[1] ? p : m), a.plan[0]);
     put('app', "The app's search", corner, after && s.t > CUE.planEnd - 1.2 || s.phase === 'end', '', 10, -26);
-    put('mine', 'Your search', [story.boatAt.x, story.boatAt.y], !s.skipped && (s.phase === 'end' || (after && s.t > 12)), '', 16, 4);
+    put('mine', 'Your search', [story.boatAt.x, story.boatAt.y], !s.skipped && (s.phase === 'end' || (after && s.t > CUE.text)), '', 16, 4);
   }
 
   private notes(): void {

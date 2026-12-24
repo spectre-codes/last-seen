@@ -37,13 +37,15 @@ export interface Status {
 }
 
 const WEST = 284 * RAD;
-const PLAN: Cam = { x: 0, y: 0, alt: 56_000, heading: WEST, pitch: -63 * RAD, roll: 0, fov: 45 };
+const PLAN: Cam = { x: 0, y: 0, alt: 50_000, heading: WEST, pitch: -59 * RAD, roll: 0, fov: 45 };
 export const CLIMB_S = 31;
 
 /** Height, model hour and text cues over the climb, in seconds after it starts. */
-const climbAlt = curve([[0, Math.log(2)], [1.6, Math.log(3.2)], [5.2, Math.log(120)], [9.2, Math.log(6_500)], [13, Math.log(36_000)], [17, Math.log(84_000)], [22.5, Math.log(146_000)], [CLIMB_S, Math.log(172_000)]]);
+const climbAlt = curve([[0, Math.log(2)], [1.6, Math.log(3.2)], [5.2, Math.log(120)], [9.2, Math.log(6_500)], [13, Math.log(36_000)], [17, Math.log(66_000)], [21.8, Math.log(94_000)], [23.5, Math.log(94_000)], [CLIMB_S, Math.log(52_000)]]);
 const climbHour = curve([[8.6, 0], [10.5, 1.4], [21, 24]]);
 export const CUE = { plan: 21.6, planEnd: 25.0, real: 25.6, buoy: 27.8, text: 28.6 } as const;
+
+const aspect = (w: World): number => w.camera.aspect;
 
 export class Story {
   phase: Phase = 'opening';
@@ -67,6 +69,8 @@ export class Story {
   private endHeading = WEST;
   private fadeTo: (() => void) | null = null;
   private fadeT = 0;
+  /** What the search view is centred on, km. It follows the route when it nears the edge of the screen. */
+  private pan: Pt = [0, 0];
 
   constructor(private readonly p: Parts) {
     p.app.set(p.answer.plan);
@@ -132,6 +136,7 @@ export class Story {
       this.mine = null;
       this.skipped = false;
       this.p.boat.heading = WEST;
+      this.pan = [0, 0];
       this.setPath(this.path);
       this.go('plan');
     });
@@ -182,13 +187,14 @@ export class Story {
   private get sunAlt(): number {
     if (this.phase === 'climb' || this.phase === 'end') {
       const t = this.phase === 'end' ? CLIMB_S + Math.min(this.t, 60) * 0.12 : this.t;
-      return lerp(-7.4, -11.6, smooth(1, 24, t)) - ramp(CLIMB_S, CLIMB_S + 7, t) * 0.25;
+      return lerp(-6, -6.25, smooth(1, 24, t));
     }
     const burnt = this.run / TANK_KM;
-    return lerp(7.6 - 1.2 * (this.phase === 'opening' ? ramp(0, 30, this.t) : 1), -7.4, burnt ** 1.12);
+    return lerp(7.6 - 1.2 * (this.phase === 'opening' ? ramp(0, 30, this.t) : 1), -6, burnt ** 1.12);
   }
 
-  step(dt: number): void {
+  /** Moves the story on by dt seconds. With draw off nothing is rendered, for scripted fast-forwards. */
+  step(dt: number, draw = true): void {
     dt = Math.min(dt, 0.1);
     this.time += dt;
     this.t += dt;
@@ -204,15 +210,22 @@ export class Story {
     } else this.fadeT = Math.max(0, this.fadeT - dt / 0.7);
 
     this.sail(dt);
+    if (this.phase === 'plan') {
+      const head = this.path.at(-1)!;
+      const d = Math.hypot(head[0] - this.pan[0], head[1] - this.pan[1]);
+      const k = d > 15 ? (1 - 15 / d) * clamp(dt * 0.9) : 0;
+      this.pan = [lerp(this.pan[0], head[0], k), lerp(this.pan[1], head[1], k)];
+    }
     boat.fuel = 1 - this.run / TANK_KM;
     boat.float(w.ocean, this.time);
     this.eye = this.eyeCam(dt);
     this.cam = this.camera();
     if (this.phase === 'rise' && this.t >= 6) this.go('plan');
-    if (this.phase === 'dead' && this.t >= 3.4) this.calm ? this.cut(() => { this.go('climb'); this.t = 8; }) : this.go('climb');
+    if (this.phase === 'dead' && this.t >= 4.0) this.calm ? this.cut(() => { this.go('climb'); this.t = 8; }) : this.go('climb');
     if (this.phase === 'climb' && this.t >= CLIMB_S) this.go('end');
 
-    evening.set(this.sunAlt, this.cam.alt);
+    if (!draw) return;
+    evening.set(this.sunAlt, this.cam);
     w.fade = (1 - ease(this.fadeT)) * (this.phase === 'opening' ? ease(this.t / 2.2) : 1);
     this.marks();
     const v: View = this.cam;
@@ -262,23 +275,24 @@ export class Story {
     let look = -9.5;
     if (this.phase === 'opening') look = lerp(-7, -12.5, smooth(8.5, 13.5, this.t));
     let turn = 0;
+    let up = 0;
     // First at the empty can, then up, to where the Moon and Venus are.
     if (this.phase === 'run') look = -13;
     if (this.phase === 'dead' || this.phase === 'climb') {
-      const up = this.phase === 'climb' ? 1 : smooth(0.9, 3.4, this.t);
+      up = this.phase === 'climb' ? 1 : smooth(1.0, 3.6, this.t);
       look = lerp(-13, 7.5, up);
       turn = -14 * RAD * up;
     }
     return {
       x: boat.x + e.x / 1000, y: boat.y - e.z / 1000, alt: Math.max(0.6, e.y),
-      heading: boat.heading + turn + (drift - 0.012) * calm, pitch: look * RAD + (this.headPitch + 0.004 * Math.sin(t * 0.7)) * calm, roll: this.headRoll * calm, fov: 54,
+      heading: boat.heading + turn + (drift - 0.012) * calm, pitch: look * RAD + (this.headPitch + 0.004 * Math.sin(t * 0.7)) * calm, roll: this.headRoll * calm, fov: lerp(54, 46, up),
     };
   }
 
   private camera(): Cam {
     // Looking down on the search: the last seen point sits a little below the middle.
-    const back = (PLAN.alt / 1000) / Math.tan(60 * RAD);
-    const plan: Cam = { ...PLAN, x: -Math.sin(WEST) * back, y: -Math.cos(WEST) * back };
+    const back = (PLAN.alt / 1000) / Math.tan(57 * RAD);
+    const plan: Cam = { ...PLAN, x: this.pan[0] - Math.sin(WEST) * back, y: this.pan[1] - Math.cos(WEST) * back };
     switch (this.phase) {
       case 'opening': return this.eye;
       case 'rise': return between(this.eye, plan, ease(this.t / 6), ease(this.t / 6) ** 6);
@@ -291,11 +305,11 @@ export class Story {
         const t = clamp(Math.log(PLAN.alt / alt) / Math.log(PLAN.alt / 2.2));
         const low = smooth(260, 6, alt);
         const pitch = lerp(PLAN.pitch, -17 * RAD, smooth(0.0, 0.72, t));
-        const dist = (alt / 1000) / Math.tan(lerp(60, 24, smooth(0, 0.72, t)) * RAD);
+        const dist = (alt / 1000) / Math.tan(lerp(57, 24, smooth(0, 0.72, t)) * RAD);
         const b = this.p.boat;
         const follow = smooth(0.0, 0.42, t);
         const chase: Cam = {
-          x: lerp(0, b.x, follow) - Math.sin(WEST) * dist, y: lerp(0, b.y, follow) - Math.cos(WEST) * dist,
+          x: lerp(this.pan[0], b.x, follow) - Math.sin(WEST) * dist, y: lerp(this.pan[1], b.y, follow) - Math.cos(WEST) * dist,
           alt, heading: WEST, pitch, roll: 0, fov: lerp(45, 54, t),
         };
         return low > 0 ? between(chase, this.eye, low) : chase;
@@ -308,12 +322,16 @@ export class Story {
 
   private climb(t: number): Cam {
     const { boat, answer } = this.p;
-    const la = t <= CLIMB_S ? climbAlt(t) : Math.log(172_000) + (t - CLIMB_S) * 0.012;
+    const la = t <= CLIMB_S ? climbAlt(t) : Math.log(52_000) - Math.min(t - CLIMB_S, 8) * 0.004;
     const alt = Math.exp(la);
     const leave = smooth(0.2, 4.6, t);
     // What the camera looks at slides from the boat to the middle of the drift.
-    const mid: Pt = [answer.truth[0] * 0.47, answer.truth[1] * 0.47];
-    const s = smooth(Math.log(300), Math.log(45_000), la);
+    const grown = climbHour(t) / 24;
+    // First the middle of the drift, at the end the place where the buoy was.
+    const near = smooth(23.2, CLIMB_S, t);
+    const share = lerp(0.52 * grown, 0.86, near);
+    const mid: Pt = [answer.truth[0] * share, answer.truth[1] * share];
+    const s = smooth(Math.log(250), Math.log(5_500), la);
     const aim: Pt = [lerp(boat.x, mid[0], s), lerp(boat.y, mid[1], s)];
     let cam: Cam;
     if (this.shot === 'overhead') {
@@ -330,10 +348,14 @@ export class Story {
       cam = { x: q[0] - Math.sin(hd) * d, y: q[1] - Math.cos(hd) * d, alt: lowAlt, heading: hd, pitch: lerp(-20, -28, u) * RAD, roll: 0, fov: 48 };
     } else {
       const hd = lerpAngle(WEST, 287 * RAD, smooth(6, 22, t));
-      const down = lerp(24, 37.5, smooth(Math.log(200), Math.log(60_000), la));
+      const down = lerp(lerp(24, 30, smooth(Math.log(200), Math.log(60_000), la)), 29, near);
       const d = (alt / 1000) / Math.tan(down * RAD);
-      const pitch = lerp(-15, -27.5, smooth(Math.log(200), Math.log(60_000), la)) * RAD;
-      cam = { x: aim[0] - Math.sin(hd) * d, y: aim[1] - Math.cos(hd) * d, alt, heading: hd, pitch, roll: 0, fov: lerp(54, 46, smooth(3, 16, t)) };
+      const wide = clamp(aspect(this.p.world) - 1, 0, 1);
+      const side = d * 0.20 * wide * smooth(12, 22, t);   // room for the words on the left
+      aim[0] -= Math.cos(hd) * side;
+      aim[1] += Math.sin(hd) * side;
+      const pitch = lerp(lerp(-15, -25.5, smooth(Math.log(200), Math.log(60_000), la)), -22.5, near) * RAD;
+      cam = { x: aim[0] - Math.sin(hd) * d, y: aim[1] - Math.cos(hd) * d, alt, heading: hd, pitch, roll: 0, fov: lerp(lerp(46, 47, smooth(3, 16, t)), 40, near) };
     }
     return leave < 1 ? between(this.eye, cam, leave) : cam;
   }
@@ -373,7 +395,7 @@ export class Story {
 
     p.strips.rt.texture.name = 'strips';
     const at = w.seaU.uChartAt.value as THREE.Vector4;
-    at.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), high * g);
+    at.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), smooth(500, 4000, alt) * g);
     (w.seaU.uStripA.value as THREE.Vector3).set(0.055, 0.085, 0.10).multiplyScalar(after ? lerp(1, 0.32, smooth(6, 14, t)) : 1);
     (w.seaU.uStripB.value as THREE.Vector3).set(0.05, 0.115, 0.135);
 
@@ -382,11 +404,13 @@ export class Story {
     if (swarm) {
       const h = this.hour;
       p.particles.u.uStep.value = h;
-      p.particles.u.uTail.value = lerp(0.6, 2.2, ramp(0, 10, h)) * (1 - 0.9 * smooth(20.5, 24.5, t));
-      // Bright enough to read as single lights, dimmer once the plan has to be seen through them.
-      const spread = clamp(h / 14, 0.03, 1);
-      p.particles.u.uGain.value = g * lerp(0.05, 0.34, spread) * lerp(1, 0.52, smooth(CUE.plan - 0.6, CUE.planEnd, t));
-      p.particles.u.uTrace.value = lerp(0.30, 0.10, ramp(2, 24, h));
+      p.particles.u.uTail.value = lerp(0.35, 0.8, ramp(0, 10, h)) * (1 - 0.95 * smooth(20.0, 23.0, t));
+      // Brightness follows how crowded the lights are on screen, so the middle never burns out to flat white.
+      const kmPx = (2 * Math.tan((this.cam.fov * RAD) / 2) * (alt / 1000) * 1.7) / w.renderHeight;
+      const area = Math.max(1, (h * 1.15) * (h * 1.0) * Math.PI);
+      const perPx = (100_000 / area) * kmPx * kmPx;
+      p.particles.u.uGain.value = g * clamp(0.55 / perPx, 0.016, 0.62) * lerp(1, 0.6, smooth(CUE.plan - 0.6, CUE.planEnd, t));
+      p.particles.u.uTrace.value = lerp(0.07, 0.04, ramp(2, 24, h));
       p.particles.u.uSize.value = Math.max(1.4, 1.9 * px);
     }
 
@@ -404,6 +428,6 @@ export class Story {
     p.buoy.u.uSize.value = 150 * px;
     p.buoy.u.uGain.value = g * 4.2 * (1 + 2.5 * Math.exp(-q * 2.4));
     p.buoy.u.uRing.value = q < 0 ? 0 : (q * 0.45) % 1;
-    p.boat.u.uLamp.value = g * 0.62 * smooth(1.5, -5, w.sunAlt);
+    p.boat.u.uLamp.value = g * 2.6 * smooth(1.5, -5, w.sunAlt);
   }
 }

@@ -27,12 +27,12 @@ for (const { ph, t } of marks) {
         if (how === 'square') tale.searchLastSeen();
         if (how === 'draw') for (let k = 0; k < 900; k++) { const a = k / 40; tale.steer(-2 - a * 1.1 * Math.cos(a), 1 + a * 1.0 * Math.sin(a)); }
       }
-      window.frame(1 / 30);
-      if (n % 20 === 0) await new Promise((r) => setTimeout(r, 0));
+      // Only the last frames before a mark are drawn: enough for the clouds to settle.
+      window.frame(1 / 30, tale.phase === ph && t - tale.t < 0.7);
     }
     return 'gave up';
   }, [ph, t, how]);
-  await p.waitForTimeout(900);
+  await p.waitForTimeout(ph === 'end' || ph === 'opening' || ph === 'plan' ? 950 : 300);
   await p.evaluate(() => window.frame(0.001));
   const f = `${dir}/${String(i++).padStart(2, '0')}_${ph}_${t}.png`;
   await p.screenshot({ path: f });

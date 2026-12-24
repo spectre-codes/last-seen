@@ -58,7 +58,7 @@ uniform sampler2D uWood; uniform float uWet;
 in vec3 vW, vN, vL; in vec2 vG; in vec4 vD, vS;
 layout(location = 0) out vec4 o;
 void main() {
-  float ao = vD.x, edge = vD.y, id = vD.z;
+  float ao = clamp(vD.x, 0.0, 1.0), edge = vD.y, id = vD.z;
   int mat = int(vD.w * 16.0 * 255.0 / 255.0 + 0.5);
   vec2 g = vG / 0.8 + vec2(id * 7.31, id * 3.17);
   vec3 w = texture(uWood, g).rgb;
@@ -69,13 +69,14 @@ void main() {
   float rough = 0.78, metal = 0.0, height = w.g;
   vec3 base = bare;
   if (mat <= 2 || mat == 7) {
-    float keep = mat == 0 ? 0.33 : mat == 1 ? 0.36 : mat == 2 ? 0.45 : 0.40;
+    float w3 = texture(uWood, vG / 0.27 + id * 2.3).b;
+    float keep = mat == 0 ? 0.375 : mat == 1 ? 0.385 : mat == 2 ? 0.43 : 0.41;
     paint = mat == 0 ? vec3(0.50, 0.52, 0.50) : mat == 1 ? vec3(0.030, 0.115, 0.150) : mat == 2 ? vec3(0.23, 0.33, 0.35) : vec3(0.095, 0.15, 0.155);
     paint *= 0.80 + 0.35 * w2.b + 0.10 * (fract(id * 5.1) - 0.5);
-    float m = w.b * 0.62 + w2.b * 0.38 - edge * 0.13 - (1.0 - w.g) * 0.16;
-    worn = 1.0 - smoothstep(keep - 0.016, keep + 0.016, m);
+    float m = w.b * 0.34 + w2.b * 0.22 + w3 * 0.30 + w.r * 0.14 - edge * 0.085 - (1.0 - w.g) * 0.10;
+    worn = 1.0 - smoothstep(keep - 0.012, keep + 0.012, m);
     // Flaked edges catch dirt.
-    float rim = smoothstep(0.05, 0.0, abs(m - keep)) * 0.35;
+    float rim = smoothstep(0.03, 0.0, abs(m - keep)) * 0.30;
     base = mix(paint, bare, worn) * (1.0 - rim);
     rough = mix(0.46 + 0.25 * w2.b, 0.80, worn);
     height = w.g * mix(0.35, 1.0, worn) + (1.0 - worn) * 0.35;
@@ -91,7 +92,7 @@ void main() {
   float hx = dFdx(height), hy = dFdy(height);
   vec3 r1 = cross(py, N), r2 = cross(N, px);
   float det = dot(px, r1);
-  float amp = 0.0036 / (1.0 + length(px) * 120.0);
+  float amp = 0.0022 / (1.0 + (length(px) + length(py)) * 160.0);
   N = normalize(abs(det) * N - sign(det) * amp * (hx * r1 + hy * r2));
 
   // Damp boards low in the boat.
@@ -115,7 +116,7 @@ void main() {
   vec3 amb = skyFrom(N, 5.0) * mix(0.62, 1.0, 0.5 + 0.5 * N.y);
   // One bounce off sunlit boards keeps the inside of the hull from going black.
   float inside = step(vL.y, 1.0) * (1.0 - ao);
-  col += dif * (amb * ao * ao + E * 0.035 * inside * (0.5 + 0.5 * dot(N, vec3(uSun.x, 0.0, uSun.z))));
+  col += dif * (amb * pow(ao, 1.35) + E * 0.085 * inside * (0.5 + 0.5 * dot(N, vec3(uSun.x, 0.0, uSun.z))));
   vec3 Fr = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   col += Fr * skyFrom(reflect(-V, N), rough * 6.0) * ao * smoothstep(0.0, 0.5, ao);
   // The small white stern light.
@@ -139,7 +140,7 @@ ${LIGHTING}
 uniform vec3 uLevelAt, uLevelUp;
 in vec3 vW, vN, vL; in float vM; in vec4 vS;
 layout(location = 0) out vec4 o;
-const vec3 ABSORB = vec3(1.9, 1.15, 7.5);   // per metre: clear straw-green diesel
+const vec3 ABSORB = vec3(3.6, 1.0, 6.4);   // per metre: clear, faintly green diesel
 void main() {
   vec3 n = normalize(uLevelUp);
   float above = dot(vW - uLevelAt, n);

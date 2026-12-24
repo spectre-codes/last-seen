@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ATMO_GLSL, SKYVIEW_GLSL, SUNLIGHT_GLSL } from './atmosphere.ts';
 import { ENV_SIZE, HEMI_GLSL } from './env.ts';
 import { HULL_GLSL } from './hull.ts';
+import { SIGHT_EDGE } from './limits.ts';
 import { N } from './ocean.ts';
 import { uni, type Uniforms } from './pass.ts';
 
@@ -79,7 +80,8 @@ float cloudShade(vec2 km) {
   vec2 q = km + uSun.xz / max(uSun.y, 0.05) * 1.1;
   vec4 a = texture(uCover, q / 61.0);
   float c = a.r * 0.62 + texture(uCover, q / 17.3 + 0.37).g * 0.38;
-  return 1.0 - 0.8 * smoothstep(1.0 - uCloudAmount.x + 0.05, 1.0 - uCloudAmount.x + 0.25, c);
+  float small_ = 0.7 * smoothstep(0.61, 0.76, texture(uCover, q / 13.1 + 0.11).r) * smoothstep(0.34, 0.56, a.b);
+  return 1.0 - 0.8 * max(small_, smoothstep(1.0 - uCloudAmount.x + 0.05, 1.0 - uCloudAmount.x + 0.25, c));
 }
 void main() {
   vec3 bp = (uToBoat * vec4(vPos, 1.0)).xyz;
@@ -130,7 +132,7 @@ void main() {
   // Low sun shining through the thin top of a wave towards you.
   float through = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z)))), 3.0);
   float crest = smoothstep(-0.1, 1.0, vHeight / uCrest) * (0.35 + 2.0 * clamp(dot(m, m) * 6.0, 0.0, 1.0));
-  water += sunE * through * crest * vec3(0.004, 0.034, 0.028) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0);
+  water += sunE * through * crest * vec3(0.003, 0.024, 0.021) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0);
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;
@@ -141,10 +143,10 @@ void main() {
 
   // Water the search has already covered: the strip 2 km either side of the boat.
   if (uChartAt.w > 0.0) {
-    vec2 cu = (vOff - uChartAt.xy) * uChartAt.z + 0.5;
-    vec2 st = texture(uChart, cu).rg;
+    vec2 cu = (vOff - uChartAt.xy) * vec2(uChartAt.z, -uChartAt.z) + 0.5;
+    vec2 st = (texture(uChart, cu).rg - ${SIGHT_EDGE.toFixed(5)}) / ${(1 - SIGHT_EDGE).toFixed(5)};
     if (all(greaterThan(cu, vec2(0.0))) && all(lessThan(cu, vec2(1.0)))) {
-      float fw = clamp(dist * 4e-6, 0.004, 0.5);
+      float fw = clamp(dist * 4e-6, 0.02, 0.5);
       col += uChartAt.w * (uStripA * smoothstep(0.0, fw, st.r) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.10, st.r)))
                          + uStripB * smoothstep(0.0, fw, st.g) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.10, st.g))));
     }

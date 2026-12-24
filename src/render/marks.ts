@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Cloud } from '../gpu/cloudSim.ts';
 import type { Pt } from '../model/track.ts';
 import { SIGHT_KM } from '../model/track.ts';
+import { REACH } from './limits.ts';
 import { target, uni, type Uniforms } from './pass.ts';
 import { SPHERE_GLSL } from './sea.ts';
 
@@ -167,7 +168,7 @@ export class Track {
   }
 }
 
-/** A map of the searched water: 1 on the track, falling to 0 at the edge of sight, 2 km away. */
+/** A map of the searched water: 1 on the track, SIGHT_EDGE exactly 2 km away. */
 export class Strips {
   static readonly SIZE_KM = 220;
   readonly rt = target(1536, 1536, { type: THREE.UnsignedByteType });
@@ -189,7 +190,7 @@ export class Strips {
             float t = clamp((uTo - run.x) / max(run.y - run.x, 1e-6), 0.0, 1.0);
             vec2 a = seg.xy, b = mix(seg.xy, seg.zw, t), d = b - a;
             vec2 dir = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0), n = vec2(-dir.y, dir.x);
-            vP = mix(a, b, position.x) + (dir * (position.x * 2.0 - 1.0) + n * position.y) * ${(SIGHT_KM * 1.02).toFixed(3)};
+            vP = mix(a, b, position.x) + (dir * (position.x * 2.0 - 1.0) + n * position.y) * ${(SIGHT_KM * REACH).toFixed(3)};
             vS = vec4(a, b);
             gl_Position = uTo <= run.x ? vec4(2.0, 2.0, 2.0, 1.0) : vec4((vP - uC) * ${(2 / Strips.SIZE_KM).toFixed(8)}, 0.0, 1.0);
           }`,
@@ -197,7 +198,7 @@ export class Strips {
           precision highp float; in vec2 vP; flat in vec4 vS; uniform vec2 uMask; layout(location = 0) out vec4 o;
           void main() {
             vec2 d = vS.zw - vS.xy; float t = clamp(dot(vP - vS.xy, d) / max(dot(d, d), 1e-9), 0.0, 1.0);
-            o = vec4(uMask * max(0.0, 1.0 - distance(vP, vS.xy + t * d) / ${SIGHT_KM.toFixed(1)}), 0.0, 1.0);
+            o = vec4(uMask * max(0.0, 1.0 - distance(vP, vS.xy + t * d) / ${(SIGHT_KM * REACH).toFixed(3)}), 0.0, 1.0);
           }`,
       }));
       m.frustumCulled = false;

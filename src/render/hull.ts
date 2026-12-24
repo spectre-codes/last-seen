@@ -18,7 +18,7 @@ float wake(vec3 b, float speed) {
   if (abs(b.x) > 45.0 || b.z > 7.0 || b.z < -170.0) return 0.0;
   float ds = -skin(vec3(b.x, 0.03, clamp(b.z, -3.28, 3.5)));
   float ends = max(0.0, max(b.z - 3.5, -3.28 - b.z));
-  float hull = smoothstep(0.26 + 0.25 * speed, 0.0, length(vec2(max(ds, 0.0), ends))) * (0.42 + 0.4 * speed);
+  float hull = smoothstep(0.16 + 0.22 * speed, 0.0, length(vec2(max(ds, 0.0), ends * 2.0))) * (0.40 + 0.35 * speed);
   float back = max(0.0, -3.0 - b.z);
   float churn = back > 0.0 ? exp(-back / (3.0 + 48.0 * speed)) * smoothstep(0.62 + back * 0.03, 0.12 + back * 0.004, abs(b.x)) * speed : 0.0;
   float bow = 3.0 - b.z;
