@@ -11,7 +11,7 @@ import type { Evening } from './light.ts';
 
 const RAD = Math.PI / 180;
 export type Phase = 'opening' | 'rise' | 'plan' | 'run' | 'dead' | 'climb' | 'end';
-export type Shot = 'west' | 'overhead' | 'follow';
+export type Shot = 'final' | 'west' | 'overhead' | 'follow';
 
 interface Cam { x: number; y: number; alt: number; heading: number; pitch: number; roll: number; fov: number }
 
@@ -42,6 +42,7 @@ export const CLIMB_S = 31;
 
 /** Height, model hour and text cues over the climb, in seconds after it starts. */
 const climbAlt = curve([[0, Math.log(2)], [1.6, Math.log(3.2)], [5.2, Math.log(120)], [9.2, Math.log(6_500)], [13, Math.log(36_000)], [17, Math.log(66_000)], [21.8, Math.log(94_000)], [23.5, Math.log(94_000)], [CLIMB_S, Math.log(52_000)]]);
+const finalAlt = curve([[0, Math.log(2)], [1.6, Math.log(3.2)], [5.2, Math.log(130)], [9.2, Math.log(5_500)], [13, Math.log(17_000)], [16.5, Math.log(34_000)], [21.8, Math.log(80_000)], [23.4, Math.log(80_000)], [CLIMB_S, Math.log(54_000)]]);
 const climbHour = curve([[8.6, 0], [10.5, 1.4], [21, 24]]);
 export const CUE = { plan: 21.6, planEnd: 25.0, real: 25.6, buoy: 27.8, text: 28.6 } as const;
 
@@ -51,7 +52,7 @@ export class Story {
   phase: Phase = 'opening';
   t = 0;
   time = 60;
-  shot: Shot = 'west';
+  shot: Shot = 'final';
   calm = false;
   skipped = false;
   drawing = false;
@@ -227,6 +228,7 @@ export class Story {
     if (!draw) return;
     evening.set(this.sunAlt, this.cam);
     w.fade = (1 - ease(this.fadeT)) * (this.phase === 'opening' ? ease(this.t / 2.2) : 1);
+    this.openSky();
     this.marks();
     const v: View = this.cam;
     w.look(v);
@@ -280,7 +282,7 @@ export class Story {
     if (this.phase === 'run') look = -13;
     if (this.phase === 'dead' || this.phase === 'climb') {
       up = this.phase === 'climb' ? 1 : smooth(1.0, 3.6, this.t);
-      look = lerp(-13, 7.5, up);
+      look = lerp(-13, 12, up);
       turn = -14 * RAD * up;
     }
     return {
@@ -340,12 +342,31 @@ export class Story {
       // Low and alongside the drift, then up at the very end.
       const h = climbHour(t) / 24;
       const p: Pt = [answer.truth[0] * h, answer.truth[1] * h];
-      const lowAlt = Math.exp(curve([[0, Math.log(2)], [5, Math.log(300)], [9, Math.log(7_000)], [17, Math.log(26_000)], [23, Math.log(120_000)], [CLIMB_S, Math.log(150_000)]])(t));
+      const lowAlt = Math.exp(curve([[0, Math.log(2)], [5, Math.log(300)], [9, Math.log(6_000)], [17, Math.log(26_000)], [24, Math.log(90_000)], [CLIMB_S, Math.log(70_000)]])(t));
       const u = smooth(18, 23, t);
       const q: Pt = [lerp(lerp(boat.x, p[0], s), mid[0], u), lerp(lerp(boat.y, p[1], s), mid[1], u)];
       const hd = lerpAngle(lerpAngle(WEST, 240 * RAD, smooth(6, 14, t)), 285 * RAD, u);
       const d = (lowAlt / 1000) / Math.tan(lerp(26, 36, u) * RAD);
       cam = { x: q[0] - Math.sin(hd) * d, y: q[1] - Math.cos(hd) * d, alt: lowAlt, heading: hd, pitch: lerp(-20, -28, u) * RAD, roll: 0, fov: 48 };
+    } else if (this.shot === 'final') {
+      // Up from the boat, round in front of the drift so the lights stream past underneath, over the
+      // top into sunlight, then down again to the place where the buoy was.
+      const a = Math.exp(finalAlt(t));
+      const front = smooth(8, 14.5, t) * (1 - smooth(16.5, 22.5, t));
+      const near = smooth(23, CLIMB_S, t);
+      const h = climbHour(t) / 24;
+      const low = smooth(Math.log(200), Math.log(20_000), Math.log(a));
+      const hd = lerpAngle(lerpAngle(WEST, 252 * RAD, front), 290 * RAD, smooth(17, 23, t));
+      const down = lerp(lerp(lerp(24, 30, low), 25, front), 37, near);
+      const share = lerp(lerp(0.52, 0.80, front) * h, 0.83, near);
+      const at: Pt = [lerp(boat.x, answer.truth[0] * share, s), lerp(boat.y, answer.truth[1] * share, s)];
+      const d = (a / 1000) / Math.tan(down * RAD);
+      const side = d * 0.20 * clamp(aspect(this.p.world) - 1, 0, 1) * smooth(17, 23, t);
+      cam = {
+        x: at[0] - Math.sin(hd) * d - Math.cos(hd) * side, y: at[1] - Math.cos(hd) * d + Math.sin(hd) * side,
+        alt: a, heading: hd, pitch: lerp(lerp(lerp(-15, -25.5, low), -19, front), -27.5, near) * RAD, roll: 0,
+        fov: lerp(lerp(lerp(46, 47, low), 52, front), 48, near),
+      };
     } else {
       const hd = lerpAngle(WEST, 287 * RAD, smooth(6, 22, t));
       const down = lerp(lerp(24, 30, smooth(Math.log(200), Math.log(60_000), la)), 29, near);
@@ -358,6 +379,21 @@ export class Story {
       cam = { x: aim[0] - Math.sin(hd) * d, y: aim[1] - Math.cos(hd) * d, alt, heading: hd, pitch, roll: 0, fov: lerp(lerp(46, 47, smooth(3, 16, t)), 40, near) };
     }
     return leave < 1 ? between(this.eye, cam, leave) : cam;
+  }
+
+  /** Parts the clouds: over the search when seen from above, and round the camera as it passes through them. */
+  private openSky(): void {
+    const { alt } = this.cam;
+    const gap = this.p.world.gap;
+    const above = smooth(Math.log(2_500), Math.log(16_000), Math.log(alt));
+    const after = this.phase === 'climb' || this.phase === 'end';
+    // Low on the water the sky is left whole.
+    const on = smooth(Math.log(20), Math.log(450), Math.log(alt));
+    const [x, y] = after ? this.p.answer.truth.map((v) => v * 0.5) : this.pan;
+    gap.x = lerp(this.cam.x, x, above);
+    gap.y = lerp(this.cam.y, y, above);
+    gap.inner = on * lerp(3, after ? 14 : 12, above);
+    gap.outer = on * lerp(8, after ? 62 : 44, above);
   }
 
   /** Brightness and visibility of everything drawn on the water. */
@@ -395,9 +431,9 @@ export class Story {
 
     p.strips.rt.texture.name = 'strips';
     const at = w.seaU.uChartAt.value as THREE.Vector4;
-    at.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), smooth(500, 4000, alt) * g);
-    (w.seaU.uStripA.value as THREE.Vector3).set(0.055, 0.085, 0.10).multiplyScalar(after ? lerp(1, 0.32, smooth(6, 14, t)) : 1);
-    (w.seaU.uStripB.value as THREE.Vector3).set(0.05, 0.115, 0.135);
+    at.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), smooth(900, 9000, alt) * g);
+    (w.seaU.uStripA.value as THREE.Vector3).set(0.045, 0.072, 0.085).multiplyScalar(after ? lerp(0.62, 0.30, smooth(8, 14, t)) : 1);
+    (w.seaU.uStripB.value as THREE.Vector3).set(0.10, 0.22, 0.25);
 
     const swarm = after && this.hour > 0;
     p.particles.group.visible = swarm;

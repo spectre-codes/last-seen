@@ -10,7 +10,7 @@ import { SkyEnv } from './env.ts';
 import { GpuTimer } from './gputime.ts';
 import { Grade } from './grade.ts';
 import { Ocean, type SeaState } from './ocean.ts';
-import { target, uni, type Uniforms } from './pass.ts';
+import { Pass, target, uni, type Uniforms } from './pass.ts';
 import { makeSea } from './sea.ts';
 
 /** Where the camera is. x, y: km east and north of the last seen point. */
@@ -30,7 +30,7 @@ export interface View {
 export interface Quality { scale: number; cloudDiv: number; cloudSteps: [number, number]; rings: number; sectors: number; msaa: number }
 
 export const QUALITY: Record<'high' | 'mid' | 'low', Quality> = {
-  high: { scale: 1, cloudDiv: 3, cloudSteps: [56, 5], rings: 420, sectors: 380, msaa: 4 },
+  high: { scale: 1, cloudDiv: 3, cloudSteps: [56, 5], rings: 380, sectors: 340, msaa: 2 },
   mid: { scale: 0.85, cloudDiv: 4, cloudSteps: [38, 4], rings: 320, sectors: 280, msaa: 2 },
   low: { scale: 0.7, cloudDiv: 5, cloudSteps: [26, 3], rings: 220, sectors: 180, msaa: 0 },
 };
@@ -38,6 +38,8 @@ export const QUALITY: Record<'high' | 'mid' | 'low', Quality> = {
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  /** Everything from the model: drawn after antialiasing is resolved, which makes 100,000 trails affordable. */
+  readonly marks = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1e7);
   readonly ocean: Ocean;
   readonly atmo: Atmosphere;
@@ -52,11 +54,17 @@ export class World {
   readonly origin = uni(new THREE.Vector2());
   boat: Boat | null = null;
   readonly timer: GpuTimer;
+  /** A gap in the clouds, chart km. Outer 0 means none. */
+  readonly gap = { x: 0, y: 0, inner: 0, outer: 0 };
   exposure = 1;
   fade = 1;
   sunAlt = 0;
   private hdr: THREE.WebGLRenderTarget;
+  /** Used on its own when nothing in view needs antialiasing: from high up, only soft air and water are left. */
+  private flat = target(4, 4, { depthBuffer: true });
+  private readonly copy = new Pass('uniform sampler2D uSrc; in vec2 vUv; layout(location = 0) out vec4 o; void main() { o = texture(uSrc, vUv); }', { uSrc: uni(null) });
   private readonly sky: THREE.Mesh;
+  private readonly overcast: THREE.Mesh;
   private readonly skyU: Uniforms;
   private readonly stars: THREE.Points;
   /** Pixel size of the picture being drawn. */
@@ -90,7 +98,7 @@ export class World {
       uSlope0: uni(null), uSlope1: uni(null), uSlope2: uni(null), uSlope3: uni(null),
       uTile0: uni(new THREE.Vector2()), uTile1: uni(new THREE.Vector2()), uTile2: uni(new THREE.Vector2()), uTile3: uni(new THREE.Vector2()),
       uPatch: uni(this.ocean.patch), uEnv: uni(this.env.rt.texture), uCover: this.clouds.uniforms.uCover,
-      uCloudAmount: this.clouds.uniforms.uCloudAmount, uCloudAt: this.clouds.uniforms.uCloudAt, uEye: this.eye, uMoon: this.moon,
+      uCloudAmount: this.clouds.uniforms.uCloudAmount, uCloudAt: this.clouds.uniforms.uCloudAt, uClear: this.clouds.uniforms.uClear, uEye: this.eye, uMoon: this.moon,
       uMoonLight: uni(new THREE.Vector3()), uCapillary: uni(0.0012 + 0.0009 * sea.wind_speed_ms), uRough: uni(0.0012 + 0.0009 * sea.wind_speed_ms + this.ocean.spectrum.slopeVar / 2), uCrest: uni(sea.wave_height * 0.55),
       uHull: uni(blank), uWake: uni(0), uLamp: uni(0), uLampAt: uni(new THREE.Vector3()), uToBoat: uni(new THREE.Matrix4().makeTranslation(0, 1e6, 0)),
       uChart: uni(blank), uChartAt: uni(new THREE.Vector4()), uStripA: uni(new THREE.Vector3()), uStripB: uni(new THREE.Vector3()),
@@ -115,6 +123,9 @@ export class World {
         void main() {
           vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
           vec3 d = normalize(f.xyz / f.w);
+          // The sea mesh ends a pixel or so short of the true horizon: carry the sky down to meet it.
+          float low = asin(d.y) + uDip;
+          if (low < 0.0 && low > -8.0 * uPix) { float e = 1e-5 - uDip; d = vec3(normalize(d.xz) * cos(e), sin(e)).xzy; }
           vec2 uv = skyUv(d, 1.0);
           vec3 c = texture(uSkyLight, uv).rgb;
           vec3 thr = texture(uSkyThrough, uv).rgb;
@@ -139,6 +150,30 @@ export class World {
     this.sky.frustumCulled = false;
     this.sky.renderOrder = 5;
     this.scene.add(this.sky);
+
+    // From above, clouds lie between the eye and the sea, with the air in front of both.
+    this.overcast = new THREE.Mesh(this.sky.geometry, new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: this.skyU, depthWrite: false, depthTest: false, transparent: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
+      vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform sampler2D uSkyLight, uSkyThrough, uCloud; uniform mat4 uRay; uniform float uPix;
+        ${SKYVIEW_GLSL}
+        in vec2 vUv; layout(location = 0) out vec4 o;
+        void main() {
+          vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+          vec3 d = normalize(f.xyz / f.w);
+          float edge = smoothstep(5.0 * uPix, 16.0 * uPix, -uDip - asin(d.y));
+          if (edge <= 0.0) discard;
+          vec4 k = texture(uCloud, vUv);
+          vec2 uv = skyUv(d, -1.0);
+          o = vec4((k.rgb * texture(uSkyThrough, uv).rgb + texture(uSkyLight, uv).rgb * (1.0 - k.a)) * edge, mix(1.0, k.a, edge));
+        }`,
+    }));
+    this.overcast.frustumCulled = false;
+    this.overcast.renderOrder = 7;
+    this.scene.add(this.overcast);
 
     this.stars = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -225,6 +260,7 @@ export class World {
       this.hdr.dispose();
       this.hdr = target(iw, ih, { depthBuffer: true, samples: this.quality.msaa });
     } else this.hdr.setSize(iw, ih);
+    this.flat.setSize(iw, ih);
     this.clouds.resize(Math.ceil(iw / this.quality.cloudDiv), Math.ceil(ih / this.quality.cloudDiv));
     this.grade.resize(iw, ih, w, h);
     this.res.value.set(iw, ih);
@@ -247,7 +283,8 @@ export class World {
     const star = this.stars.geometry.getAttribute('star') as THREE.BufferAttribute | undefined;
     if (star) {
       const v = h.venus.clone().applyMatrix3(h.stars.clone().transpose());
-      star.setXYZW(star.count - 1, v.x, v.y, v.z, Math.round((h.venusMag + 5) * 10) * 0 + 0 * 10 + 0.3);
+      // The star table packs magnitude from -2 up, so Venus (about -4.5) is drawn at -2: bright, but less than it was.
+      star.setXYZW(star.count - 1, v.x, v.y, v.z, 0.3);
       star.needsUpdate = true;
     }
   }
@@ -301,6 +338,24 @@ export class World {
     this.eye.value.copy(c.position);
   }
 
+  /** Draws everything once from near and far, so no shader is compiled in the middle of the story. */
+  warm(v: View): void {
+    const hidden: THREE.Object3D[] = [];
+    this.marks.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } });
+    const { fade } = this;
+    this.fade = 0;
+    for (const alt of [2, 600, 60_000]) {
+      const w = { ...v, alt, pitch: alt > 1000 ? -0.6 : v.pitch };
+      this.look(w);
+      this.render(w, 0);
+      this.frame = 0;
+    }
+    this.fade = fade;
+    for (const o of hidden) o.visible = false;
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the graphics card
+  }
+
   render(v: View, time: number): void {
     const r = this.renderer;
     const altKm = v.alt / 1000;
@@ -311,7 +366,9 @@ export class World {
       this.atmo.sea.update(r, 0.002, this.sun.value.y);
     });
     const cu = this.clouds.uniforms;
-    cu.uCloudAt.value.set(v.x + 23.0 + time * 0.004, -v.y + 7.0);
+    const [cx, cy] = [23.0 + time * 0.004, 7.0];
+    cu.uCloudAt.value.set(v.x + cx, -v.y + cy);
+    cu.uClear.value.set(this.gap.x + cx, -this.gap.y + cy, this.gap.inner, this.gap.outer);
     if (this.frame % 6 === 1) time_.run('env', () => this.env.update(r));
     if (v.alt < 30_000) time_.run('waves', () => this.ocean.update(r, time));
 
@@ -324,6 +381,7 @@ export class World {
     this.lastOrigin.copy(this.origin.value);
     time_.run('clouds', () => this.clouds.render(r, altKm, ray, vp, move, this.quality.cloudSteps));
     this.skyU.uCloud.value = this.clouds.texture;
+    this.overcast.visible = v.alt > 350;
     this.skyU.uRay.value.copy(ray);
     this.skyU.uPix.value = ((c.fov * Math.PI) / 180 / this.hdr.height) * 0.8;
 
@@ -346,7 +404,7 @@ export class World {
 
     if (this.boat) {
       const at = this.place(this.boat.x, this.boat.y);
-      this.boat.group.visible = at.distanceTo(c.position) < 6000;
+      this.boat.group.visible = at.distanceTo(c.position) < 2500; // under two pixels long beyond that
       if (this.boat.group.visible) {
         u.uToBoat.value.copy(this.boat.place(at)).invert();
         const b = this.boat;
@@ -354,11 +412,23 @@ export class World {
       } else u.uToBoat.value.makeTranslation(0, 1e6, 0);
     }
 
+    let picture = this.quality.msaa && !(this.boat && !this.boat.group.visible) ? this.hdr : this.flat;
     time_.run('scene', () => {
-      r.setRenderTarget(this.hdr);
+      r.setRenderTarget(picture);
       r.clear(true, true, false);
       r.render(this.scene, c);
     });
-    time_.run('grade', () => this.grade.render(r, this.hdr.texture, this.exposure, time, this.fade));
+    if (this.marks.children.some((m) => m.visible)) {
+      time_.run('marks', () => {
+        if (picture === this.hdr) {
+          this.copy.u.uSrc.value = this.hdr.texture;
+          this.copy.render(r, this.flat);
+          picture = this.flat;
+        }
+        r.setRenderTarget(picture);
+        r.render(this.marks, c);
+      });
+    }
+    time_.run('grade', () => this.grade.render(r, picture.texture, this.exposure, time, this.fade));
   }
 }

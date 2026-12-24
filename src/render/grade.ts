@@ -57,6 +57,10 @@ export class Grade {
         vec3 g = texture(uGlow, vUv).rgb;
         c = mix(c, g, uGlowMix);
         c *= uBalance;
+        // The film curve turns deep blue into purple. Take that red out first.
+        float deep = max(0.0, c.b - max(c.r, c.g));
+        c.r = max(0.0, c.r - 0.26 * deep);
+        c.g += 0.04 * deep;
         vec2 q = vUv - 0.5;
         c *= 1.0 - 0.42 * smoothstep(0.18, 0.75, dot(q, q) * 1.6);
         c = agx(c);

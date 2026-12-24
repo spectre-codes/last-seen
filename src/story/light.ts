@@ -7,7 +7,7 @@ import { curve, lerp, smooth } from './curves.ts';
 import { heavens, whenSunAt } from './ephemeris.ts';
 
 // How a camera would expose each stage of dusk, as log2. Low: on the water. High: with the sunlit air in frame.
-const LOW = curve([[-14, 14.6], [-10, 12.6], [-8, 11.1], [-6, 9.15], [-3, 6.35], [0, 4.25], [4, 3.2], [9, 2.75]]);
+const LOW = curve([[-14, 14.6], [-10, 12.6], [-8, 11.1], [-6, 9.45], [-3, 6.35], [0, 4.25], [4, 3.2], [9, 2.75]]);
 const HIGH = curve([[-14, 9.0], [-12, 8.5], [-9, 7.0], [-6, 5.8], [-3, 5.0], [0, 4.1], [4, 3.2], [9, 2.75]]);
 
 export class Evening {
@@ -43,7 +43,7 @@ export class Evening {
     const down = smooth(-0.62, -1.0, cam.pitch) * smooth(500, 5000, cam.alt);
     w.exposure = 2 ** (lerp(LOW(s), HIGH(s), high) + down * lerp(0.35, 1.7, smooth(0, -6, s)));
     const dusk = smooth(1, -7, s);
-    w.grade.final.u.uBalance.value.set(lerp(1, 0.84, dusk), lerp(1, 0.98, dusk), lerp(1, 1.22, dusk));
+    w.grade.final.u.uBalance.value.set(lerp(1, 0.86, dusk), lerp(1, 0.98, dusk), lerp(1, 1.16, dusk));
     w.starGain((0.16 * smooth(-1.5, -9, s) + 1.3 * high * smooth(4, -6, s)) / w.exposure, 0.2 / w.exposure);
     w.seaU.uMoonLight.value.setScalar((lerp(0.008, 0.020, high) * smooth(0, -8, s)) / w.exposure);
   }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ATMO_GLSL, SKYVIEW_GLSL, SUNLIGHT_GLSL } from './atmosphere.ts';
 import { ENV_SIZE, HEMI_GLSL } from './env.ts';
 import { HULL_GLSL } from './hull.ts';
+import { GAP_GLSL } from './clouds.ts';
 import { SIGHT_EDGE } from './limits.ts';
 import { N } from './ocean.ts';
 import { uni, type Uniforms } from './pass.ts';
@@ -52,7 +53,7 @@ precision highp float;
 ${ATMO_GLSL}${SUNLIGHT_GLSL}${SKYVIEW_GLSL}${HEMI_GLSL}${HULL_GLSL}
 uniform sampler2D uSlope0, uSlope1, uSlope2, uSlope3, uDisp1, uDisp2;
 uniform sampler2D uSkyLight, uSkyThrough, uEnv, uCover, uChart;
-uniform vec4 uPatch, uCloudAmount, uChartAt;   // uChartAt: chart texture centre rel. to camera (m), 1/size, strength
+uniform vec4 uPatch, uCloudAmount, uClear, uChartAt;   // uChartAt: chart texture centre rel. to camera (m), 1/size, strength
 uniform vec2 uTile0, uTile1, uTile2, uTile3, uCloudAt;
 uniform vec3 uEye, uMoon, uMoonLight;
 uniform float uFlatF, uRough, uCapillary, uCrest, uWake, uLamp; uniform vec3 uLampAt;
@@ -75,13 +76,14 @@ vec3 glitter(vec3 L, vec3 V, vec2 m, vec2 s2) {
   float h2 = H.y * H.y;
   return vec3(f * p / ((1.0 + smithL(zl, s) + smithL(zv, s)) * zv * h2 * h2 * 4.0));
 }
+${GAP_GLSL}
 float cloudShade(vec2 km) {
   if (uSun.y < 0.015) return 1.0;
   vec2 q = km + uSun.xz / max(uSun.y, 0.05) * 1.1;
   vec4 a = texture(uCover, q / 61.0);
   float c = a.r * 0.62 + texture(uCover, q / 17.3 + 0.37).g * 0.38;
   float small_ = 0.7 * smoothstep(0.61, 0.76, texture(uCover, q / 13.1 + 0.11).r) * smoothstep(0.34, 0.56, a.b);
-  return 1.0 - 0.8 * max(small_, smoothstep(1.0 - uCloudAmount.x + 0.05, 1.0 - uCloudAmount.x + 0.25, c));
+  return 1.0 - 0.8 * cloudGap(q) * max(small_, smoothstep(1.0 - uCloudAmount.x + 0.05, 1.0 - uCloudAmount.x + 0.25, c));
 }
 void main() {
   vec3 bp = (uToBoat * vec4(vPos, 1.0)).xyz;

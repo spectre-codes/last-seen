@@ -6,6 +6,14 @@ import * as THREE from 'three';
 import { ATMO_GLSL, SUNLIGHT_GLSL, type Atmosphere } from './atmosphere.ts';
 import { Pass, target, uni, type Uniforms } from './pass.ts';
 
+/** The gap is ragged, following the cover noise, so it never reads as a circle. */
+export const GAP_GLSL = /* glsl */ `
+float cloudGap(vec2 km) {
+  if (uClear.w <= 0.0) return 1.0;
+  float ragged = (texture(uCover, km / 37.0 + 0.7).b - 0.5) * 1.1 * uClear.w;
+  return smoothstep(uClear.z, uClear.w, distance(km, uClear.xy) + ragged);
+}`;
+
 export const CLOUD_GLSL = /* glsl */ `${ATMO_GLSL}${SUNLIGHT_GLSL}
 precision highp sampler3D;
 uniform sampler2D uCover;
@@ -14,15 +22,17 @@ uniform vec3 uSun;
 uniform vec2 uCloudAt;       // ground position of the camera, km
 uniform vec4 uCloudAmount;   // cumulus cover, high cloud, sun strength, sky light strength
 uniform sampler2D uSkyLow;   // the sky as seen from the sea
+uniform vec4 uClear;         // a gap in the clouds: centre km, inner and outer radius km. Outer 0: no gap
 const float CB = 0.62, CT = 2.3;
 
+${GAP_GLSL}
 float cumulusCover(vec2 km) {
   vec4 a = texture(uCover, km / 61.0);
   float c = a.r * 0.62 + texture(uCover, km / 17.3 + 0.37).g * 0.38;
   float big = smoothstep(1.0 - uCloudAmount.x, 1.0 - uCloudAmount.x + 0.22, c);
   // Between the big ones, a scatter of small fair-weather puffs.
   float small_ = 0.52 * smoothstep(0.60, 0.74, texture(uCover, km / 13.1 + 0.11).r) * smoothstep(0.34, 0.56, a.b);
-  return max(big, small_);
+  return max(big, small_) * cloudGap(km);
 }
 float cumulus(vec3 p, bool fine, float far) {   // p.xz km on the ground, p.y height km
   float c = cumulusCover(p.xz);
@@ -191,7 +201,7 @@ export class Clouds {
     }
     this.uniforms = {
       uTrans: uni(atmo.trans.texture), uCover: uni(this.cover.texture), uPuff: uni(this.puff.texture), uSun: sun,
-      uCloudAt: uni(new THREE.Vector2()), uCloudAmount: uni(new THREE.Vector4(0.5, 1, 1, 1)), uSkyLow: uni(atmo.sea.rt.textures[0]),
+      uCloudAt: uni(new THREE.Vector2()), uCloudAmount: uni(new THREE.Vector4(0.5, 1, 1, 1)), uClear: uni(new THREE.Vector4()), uSkyLow: uni(atmo.sea.rt.textures[0]),
     };
     this.march = new Pass(/* glsl */ `${CLOUD_GLSL}
       uniform mat4 uRay; uniform vec3 uEye; uniform float uFrame; uniform ivec2 uSteps;

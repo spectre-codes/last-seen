@@ -39,10 +39,10 @@ const parts = {
 };
 parts.strips = new Strips([parts.judge, parts.app]);
 world.seaU.uChart.value = parts.strips.rt.texture;
-world.scene.add(parts.particles.group, ...[parts.judge, parts.planned, parts.app, parts.real, parts.straight, parts.boatLight, parts.lastSeen, parts.buoy].map((m) => m.mesh));
+world.marks.add(parts.particles.group, ...[parts.judge, parts.planned, parts.app, parts.real, parts.straight, parts.boatLight, parts.lastSeen, parts.buoy].map((m) => m.mesh));
 
 const tale = new Story(parts);
-tale.shot = (q.get('shot') as Shot | null) ?? 'west';
+tale.shot = (q.get('shot') as Shot | null) ?? 'final';
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea });
 const sound = new Sound();
@@ -57,6 +57,7 @@ function resize(): void {
 }
 addEventListener('resize', resize);
 resize();
+world.warm({ x: 0, y: 0, alt: 2, heading: 284 * (Math.PI / 180), pitch: -0.1, roll: 0, fov: 54 });
 
 // ---------------------------------------------------------------- drawing the route
 let held: [number, number] | null = null;
@@ -125,5 +126,5 @@ const tick = (now: number): void => {
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
 world.clouds.uniforms.uCloudAmount.value.set(0.55, 0.9, 1, 1);
-Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud } });
+Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, QUALITY } });
 document.documentElement.dataset.ready = 'yes';
