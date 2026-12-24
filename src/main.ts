@@ -1,12 +1,121 @@
-import type { BuoyCase } from './model/drift.ts';
-import { evaluateBuoy } from './model/evaluate.ts';
-import datasetUrl from '../data/real_buoy_dataset_2026.json?url';
+import './style.css';
+import { TextureLoader, Vector3 } from 'three';
+import story from './data/story-5501724.json';
+import { simulateCloud } from './gpu/cloudSim.ts';
+import { Boat } from './render/boat.ts';
+import { Beacon, Particles, Strips, Track } from './render/marks.ts';
+import { QUALITY, World } from './render/world.ts';
+import { solve } from './story/answer.ts';
+import { Governor } from './story/governor.ts';
+import { AMBER, Evening } from './story/light.ts';
+import { Page } from './story/page.ts';
+import { Sound } from './story/sound.ts';
+import { Story, type Shot } from './story/story.ts';
 
-const app = document.querySelector<HTMLElement>('#app')!;
-const { test } = (await (await fetch(datasetUrl)).json()) as { test: BuoyCase[] };
-const t0 = performance.now();
-const r = test.map((c) => evaluateBuoy(c));
-const ms = performance.now() - t0;
-app.textContent = `Last Seen, model check. ${r.length} buoys rerun in this browser in ${ms.toFixed(0)} ms. `
-  + `Found with 120 km of fuel: ${r.filter((x) => x.foundA).length} searching around the last seen point, `
-  + `${r.filter((x) => x.foundB).length} searching where the model says they drifted, travel included.`;
+const { case: buoy, sea } = story;
+const base = import.meta.env.BASE_URL;
+const q = new URLSearchParams(location.search);
+const canvas = document.querySelector<HTMLCanvasElement>('#sea')!;
+
+const [boatBuf, wood, stars] = await Promise.all([
+  fetch(`${base}boat.bin`).then((r) => r.arrayBuffer()),
+  new TextureLoader().loadAsync(`${base}wood.webp`),
+  fetch(`${base}stars.bin`).then((r) => r.arrayBuffer()),
+]);
+const world = new World(canvas, sea);
+const answer = solve(buoy, story.fixes as [string, number, number][]);
+const boat = new Boat(boatBuf, wood, world.lighting);
+world.addBoat(boat);
+world.setStars(stars);
+
+const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225);
+const line = (c: Vector3, order?: number): Track => new Track(world.origin, world.res, c, order);
+const parts = {
+  world, boat, answer, evening: new Evening(world, sea.time, buoy.lat0, buoy.lon0),
+  judge: line(new Vector3(0.80, 0.92, 1.0)), planned: line(new Vector3(0.55, 0.68, 0.76), 11),
+  app: line(new Vector3(0.92, 1.0, 1.0), 13), real: line(AMBER, 14), straight: line(AMBER, 14),
+  particles: new Particles(cloud, world.origin), strips: null as unknown as Strips,
+  boatLight: new Beacon(world.origin, new Vector3(0.9, 0.97, 1.0)), lastSeen: new Beacon(world.origin, AMBER), buoy: new Beacon(world.origin, AMBER),
+};
+parts.strips = new Strips([parts.judge, parts.app]);
+world.seaU.uChart.value = parts.strips.rt.texture;
+world.scene.add(parts.particles.group, ...[parts.judge, parts.planned, parts.app, parts.real, parts.straight, parts.boatLight, parts.lastSeen, parts.buoy].map((m) => m.mesh));
+
+const tale = new Story(parts);
+tale.shot = (q.get('shot') as Shot | null) ?? 'west';
+tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea });
+const sound = new Sound();
+const wanted = q.get('quality');
+const governor = new Governor(world, wanted && wanted in QUALITY ? (wanted as keyof typeof QUALITY) : null);
+
+function resize(): void {
+  const w = innerWidth;
+  const h = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, Math.sqrt(2_400_000 / (w * h)), 2);
+  world.resize(Math.round(w * dpr), Math.round(h * dpr));
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------- drawing the route
+const toSea = (e: PointerEvent): [number, number] | null => {
+  const r = canvas.getBoundingClientRect();
+  return world.pick(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+};
+canvas.addEventListener('pointerdown', (e) => {
+  sound.start();
+  canvas.setPointerCapture(e.pointerId);
+  tale.drawing = true;
+  const p = toSea(e);
+  if (p) tale.steer(...p);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!tale.drawing) return;
+  for (const c of e.getCoalescedEvents?.() ?? [e]) {
+    const p = toSea(c);
+    if (p) tale.steer(...p);
+  }
+});
+for (const n of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(n, () => { tale.drawing = false; });
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  const step: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  if (step[e.key]) {
+    e.preventDefault();
+    sound.start();
+    tale.nudge(...step[e.key]);
+  }
+});
+
+// ---------------------------------------------------------------- buttons
+const mute = document.querySelector<HTMLButtonElement>('#mute')!;
+mute.addEventListener('click', () => {
+  sound.start();
+  sound.setMuted(!sound.muted);
+  mute.setAttribute('aria-pressed', String(sound.muted));
+  mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
+});
+document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); tale.skip(); });
+document.querySelector('#acts')!.addEventListener('click', () => sound.start());
+
+// ---------------------------------------------------------------- the clock
+const frame = (dt: number): void => {
+  tale.step(dt);
+  const s = tale.status();
+  page.update(s);
+  sound.update(s);
+};
+let last = performance.now();
+const tick = (now: number): void => {
+  const ms = now - last;
+  last = now;
+  governor.frame(ms);
+  frame(ms / 1000);
+  requestAnimationFrame(tick);
+};
+// ?step hands the clock to a script, for frame-exact screenshots and recordings.
+if (q.has('step')) Object.assign(window, { frame });
+else requestAnimationFrame(tick);
+Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud } });
+document.documentElement.dataset.ready = 'yes';

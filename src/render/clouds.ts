@@ -200,13 +200,13 @@ export class Clouds {
       in vec2 vUv; layout(location = 0) out vec4 o;
       void main() {
         vec2 px = 1.0 / vec2(textureSize(uRaw, 0));
-        vec4 c = texture(uRaw, vUv), lo = c, hi = c, sum = c;
+        vec4 c = texture(uRaw, vUv), sum = c, sq = c * c;
         for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
           if (x == 0 && y == 0) continue;
           vec4 s = texture(uRaw, vUv + px * vec2(x, y));
-          lo = min(lo, s); hi = max(hi, s); sum += s;
+          sum += s; sq += s * s;
         }
-        vec4 mean = sum / 9.0;
+        vec4 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.8 + 1e-5;
         vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
         vec3 d = normalize(f.xyz / f.w);
         // Where was this bit of cloud last frame? Use the height of the cumulus layer.
@@ -214,8 +214,8 @@ export class Clouds {
         vec4 q = uPrev * vec4(d * min(t, 400.0) * 1000.0 + vec3(uMove.x, 0.0, uMove.y) + vec3(0.0, uEye.y * 1000.0, 0.0), 1.0);
         vec2 uv = q.xy / q.w * 0.5 + 0.5;
         bool ok = q.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
-        vec4 h = clamp(texture(uOld, uv), mix(lo, mean, 0.1), mix(hi, mean, 0.1));
-        o = mix(mean, h, ok ? uKeep : 0.0);
+        vec4 h = clamp(texture(uOld, uv), mean - dev, mean + dev);
+        o = mix(mix(c, mean, 0.6), h, ok ? uKeep : 0.0);
       }`, { uRaw: uni(null), uOld: uni(null), uRay: uni(new THREE.Matrix4()), uPrev: uni(new THREE.Matrix4()), uEye: uni(new THREE.Vector3()), uKeep: uni(0.9), uMove: uni(new THREE.Vector2()) });
     this.raw = target(4, 4);
     this.history = [target(4, 4), target(4, 4)];
@@ -244,7 +244,7 @@ export class Clouds {
     r.uPrev.value.copy(this.prevVP);
     r.uEye.value.set(0, eyeKm, 0);
     r.uMove.value.copy(moveM);
-    r.uKeep.value = this.fresh ? 0 : 0.88;
+    r.uKeep.value = this.fresh ? 0 : 0.92;
     this.fresh = false;
     this.resolve.render(renderer, this.history[this.frame & 1]);
     this.prevVP.copy(viewProj);

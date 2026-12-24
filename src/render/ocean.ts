@@ -50,7 +50,7 @@ function jonswap(kx: number, kz: number, t: Train): number {
 
 export interface Wave { kx: number; kz: number; w: number; re: number; im: number }
 
-export interface Spectrum { h0: Float32Array; big: Wave[]; hs: number }
+export interface Spectrum { h0: Float32Array; big: Wave[]; hs: number; slopeVar: number }
 
 /** Starting amplitudes for all four patches, packed into a 2 x 2 atlas, plus the biggest waves for the boat. */
 export function buildSpectrum(s: SeaState, seed = 5): Spectrum {
@@ -94,14 +94,17 @@ export function buildSpectrum(s: SeaState, seed = 5): Spectrum {
   }
   const big = waves.map((w) => ({ ...w, re: w.re * f, im: w.im * f }))
     .sort((a, b) => b.re ** 2 + b.im ** 2 - a.re ** 2 - a.im ** 2).slice(0, 220);
-  return { h0, big, hs: target4 };
+  // How rough the whole sea looks when single waves are too small to see.
+  let slopeVar = 0;
+  for (let c = 0; c < CASCADES; c++) forEachK(c, (i, kx, kz) => { slopeVar += 2 * f * f * (re[c][i] ** 2 + im[c][i] ** 2) * (kx * kx + kz * kz); return 0; });
+  return { h0, big, hs: target4, slopeVar };
 
   /** Visits every wavenumber that patch c is responsible for. */
   function forEachK(c: number, f2: (i: number, kx: number, kz: number, dk2: number) => number): Float64Array {
     const out = new Float64Array(N * N);
     const dk = (2 * Math.PI) / PATCH_M[c];
     const lo = c === 0 ? 0 : (2 * Math.PI / PATCH_M[c]) * 6;
-    const hi = c === CASCADES - 1 ? dk * N * 0.45 : (2 * Math.PI / PATCH_M[c + 1]) * 6;
+    const hi = c === CASCADES - 1 ? dk * N * 0.36 : (2 * Math.PI / PATCH_M[c + 1]) * 6;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const kx = (x < N / 2 ? x : x - N) * dk;
       const kz = (y < N / 2 ? y : y - N) * dk;
@@ -114,7 +117,7 @@ export function buildSpectrum(s: SeaState, seed = 5): Spectrum {
 
 const EVOLVE = /* glsl */ `
 uniform sampler2D uH0; uniform float uTime; uniform vec4 uPatch;
-layout(location = 0) out vec4 a; layout(location = 1) out vec4 b;
+layout(location = 0) out vec4 a;
 vec2 cmul(vec2 p, vec2 q) { return vec2(p.x * q.x - p.y * q.y, p.x * q.y + p.y * q.x); }
 vec2 ci(vec2 p) { return vec2(-p.y, p.x); }
 void main() {
@@ -127,19 +130,14 @@ void main() {
   vec4 h0 = texelFetch(uH0, px, 0);
   vec2 e = vec2(cos(ph), -sin(ph));
   vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y));
-  vec2 ih = ci(h);
-  vec2 dx = ih * k.x / kl, dz = ih * k.y / kl;
-  vec2 dxz = -h * k.x * k.y / kl;
-  vec2 sx = ih * k.x, sz = ih * k.y;
-  vec2 dxx = -h * k.x * k.x / kl, dzz = -h * k.y * k.y / kl;
-  a = vec4(dx + ci(dz), h + ci(dxz));
-  b = vec4(sx + ci(sz), dxx + ci(dzz));
+  vec2 ih = ci(h) / kl;
+  // Three real fields in two complex ones: sideways push x + i z, and height.
+  a = vec4(ih * k.x + ci(ih * k.y), h);
 }`;
 
 const FFT = /* glsl */ `
-uniform sampler2D uA, uB; uniform float uSub; uniform bool uVertical;
-layout(location = 0) out vec4 a; layout(location = 1) out vec4 b;
-vec4 tw(vec4 v, vec2 w) { return vec4(v.x * w.x - v.y * w.y, v.x * w.y + v.y * w.x, v.z * w.x - v.w * w.y, v.z * w.y + v.w * w.x); }
+uniform sampler2D uA; uniform float uSub; uniform bool uVertical;
+layout(location = 0) out vec4 a;
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy);
   ivec2 base = (px / ${N}) * ${N}; ivec2 n = px - base;
@@ -149,21 +147,25 @@ void main() {
   ivec2 po = pe + (uVertical ? ivec2(0, ${N / 2}) : ivec2(${N / 2}, 0));
   float ang = 6.283185307 * i / uSub;
   vec2 w = vec2(cos(ang), sin(ang));
-  a = texelFetch(uA, pe, 0) + tw(texelFetch(uA, po, 0), w);
-  b = texelFetch(uB, pe, 0) + tw(texelFetch(uB, po, 0), w);
+  vec4 v = texelFetch(uA, po, 0);
+  a = texelFetch(uA, pe, 0) + vec4(v.x * w.x - v.y * w.y, v.x * w.y + v.y * w.x, v.z * w.x - v.w * w.y, v.z * w.y + v.w * w.x);
 }`;
 
+// Slopes and folding come from neighbouring points of the finished surface.
 const UNPACK = /* glsl */ `
-uniform sampler2D uA, uB; uniform ivec2 uCell; uniform sampler2D uFoam; uniform float uFade;
+uniform sampler2D uA, uFoam; uniform ivec2 uCell; uniform float uFade, uTwoCells;
 layout(location = 0) out vec4 disp; layout(location = 1) out vec4 slope;
+vec3 at(ivec2 n) { return texelFetch(uA, ((n + ${N}) & ${N - 1}) + uCell * ${N}, 0).xyz; }
 void main() {
   ivec2 n = ivec2(gl_FragCoord.xy);
-  vec4 a = texelFetch(uA, n + uCell * ${N}, 0), b = texelFetch(uB, n + uCell * ${N}, 0);
-  float jx = 1.0 + ${CHOP.toFixed(2)} * b.z, jz = 1.0 + ${CHOP.toFixed(2)} * b.w;
-  float jac = jx * jz - a.w * a.w * ${(CHOP * CHOP).toFixed(2)};
+  vec3 c = at(n);
+  vec3 dx = (at(n + ivec2(1, 0)) - at(n - ivec2(1, 0))) / uTwoCells;
+  vec3 dz = (at(n + ivec2(0, 1)) - at(n - ivec2(0, 1))) / uTwoCells;
+  float jx = 1.0 + ${CHOP.toFixed(2)} * dx.x, jz = 1.0 + ${CHOP.toFixed(2)} * dz.y;
+  float jac = jx * jz - ${(CHOP * CHOP).toFixed(2)} * dx.y * dz.x;
   float foam = max(clamp((0.55 - jac) * 2.2, 0.0, 1.0), texelFetch(uFoam, n, 0).a * uFade);
-  disp = vec4(${CHOP.toFixed(2)} * a.x, a.z, ${CHOP.toFixed(2)} * a.y, foam);
-  vec2 s = b.xy / max(vec2(jx, jz), 0.25);
+  disp = vec4(${CHOP.toFixed(2)} * c.x, c.z, ${CHOP.toFixed(2)} * c.y, foam);
+  vec2 s = vec2(dx.z, dz.z) / max(vec2(jx, jz), 0.25);
   slope = vec4(s, s * s);
 }`;
 
@@ -185,17 +187,17 @@ export class Ocean {
     this.spectrum = buildSpectrum(sea);
     const h0 = new THREE.DataTexture(this.spectrum.h0, 2 * N, 2 * N, THREE.RGBAFormat, THREE.FloatType);
     h0.needsUpdate = true;
-    const o: THREE.RenderTargetOptions = { type: THREE.FloatType, count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    const o: THREE.RenderTargetOptions = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.ping = target(2 * N, 2 * N, o);
     this.pong = target(2 * N, 2 * N, o);
     const map = (): THREE.WebGLRenderTarget => target(N, N, {
       count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
-      anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+      anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
     });
     this.maps = PATCH_M.map(() => [map(), map()]);
     this.evolve = new Pass(EVOLVE, { uH0: uni(h0), uTime: uni(0), uPatch: uni(this.patch) });
-    this.fft = new Pass(FFT, { uA: uni(null), uB: uni(null), uSub: uni(2), uVertical: uni(false) });
-    this.unpack = new Pass(UNPACK, { uA: uni(null), uB: uni(null), uCell: uni(new THREE.Vector2()), uFoam: uni(null), uFade: uni(1) });
+    this.fft = new Pass(FFT, { uA: uni(null), uSub: uni(2), uVertical: uni(false) });
+    this.unpack = new Pass(UNPACK, { uA: uni(null), uCell: uni(new THREE.Vector2()), uFoam: uni(null), uFade: uni(1), uTwoCells: uni(1) });
     this.maps.forEach(([m], c) => { [this.disp[c], this.slope[c]] = m.textures; });
   }
 
@@ -207,8 +209,7 @@ export class Ocean {
     for (let axis = 0; axis < 2; axis++) {
       for (let sub = 2; sub <= N; sub *= 2) {
         const u = this.fft.u;
-        u.uA.value = src.textures[0];
-        u.uB.value = src.textures[1];
+        u.uA.value = src.texture;
         u.uSub.value = sub;
         u.uVertical.value = axis === 1;
         this.fft.render(renderer, dst);
@@ -217,12 +218,12 @@ export class Ocean {
     }
     this.flip ^= 1;
     const u = this.unpack.u;
-    u.uA.value = src.textures[0];
-    u.uB.value = src.textures[1];
+    u.uA.value = src.texture;
     u.uFade.value = Math.exp(-Math.max(0, time - this.lastTime) / 3.5);
     this.lastTime = time;
     for (let c = 0; c < CASCADES; c++) {
       u.uCell.value.set(c & 1, c >> 1);
+      u.uTwoCells.value = (2 * PATCH_M[c]) / N;
       u.uFoam.value = this.maps[c][this.flip ^ 1].textures[0];
       this.unpack.render(renderer, this.maps[c][this.flip]);
       [this.disp[c], this.slope[c]] = this.maps[c][this.flip].textures;

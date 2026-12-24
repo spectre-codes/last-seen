@@ -11,4 +11,6 @@ for (const q of ['high', 'mid', 'low']) {
   const r = await p.evaluate(([q, views]) => { window.quality(q); return Object.entries(views).map(([k, v]) => `${k} ${window.bench(v).toFixed(1)}`); }, [q, views]);
   console.log(`${width}x${height} ${q}: ${r.join('  ')} ms/frame`);
 }
+await p.evaluate(() => window.quality('high'));
+for (const [k, v] of Object.entries(views)) console.log(k, await p.evaluate((v) => window.parts(v), v));
 await b.close();

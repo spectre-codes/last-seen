@@ -33,7 +33,7 @@ export class Grade {
 
   constructor() {
     this.final = new Pass(/* glsl */ `
-      uniform sampler2D uScene, uGlow; uniform float uExposure, uGlowMix, uTime, uFade, uSat; uniform vec2 uOut;
+      uniform sampler2D uScene, uGlow; uniform float uExposure, uGlowMix, uTime, uFade, uSat; uniform vec2 uOut; uniform vec3 uBalance;
       in vec2 vUv; layout(location = 0) out vec4 o;
       vec3 curve(vec3 x) {
         vec3 x2 = x * x, x4 = x2 * x2;
@@ -56,6 +56,7 @@ export class Grade {
         vec3 c = texture(uScene, vUv).rgb * uExposure;
         vec3 g = texture(uGlow, vUv).rgb;
         c = mix(c, g, uGlowMix);
+        c *= uBalance;
         vec2 q = vUv - 0.5;
         c *= 1.0 - 0.42 * smoothstep(0.18, 0.75, dot(q, q) * 1.6);
         c = agx(c);
@@ -65,7 +66,7 @@ export class Grade {
         float l = dot(c, vec3(0.299, 0.587, 0.114));
         c += n * (0.012 + 0.022 * l * (1.0 - l));
         o = vec4(c * uFade, 1.0);
-      }`, { uScene: uni(null), uGlow: uni(null), uExposure: uni(1), uGlowMix: uni(0.05), uTime: uni(0), uFade: uni(1), uSat: uni(1.22), uOut: uni(new THREE.Vector2(1, 1)) });
+      }`, { uScene: uni(null), uGlow: uni(null), uExposure: uni(1), uGlowMix: uni(0.05), uTime: uni(0), uFade: uni(1), uSat: uni(1.22), uBalance: uni(new THREE.Vector3(1, 1, 1)), uOut: uni(new THREE.Vector2(1, 1)) });
   }
 
   resize(w: number, h: number, outW: number, outH: number): void {

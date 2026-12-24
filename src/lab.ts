@@ -36,7 +36,7 @@ Object.assign(window, {
       world.look(v);
       world.render(v, (s.t ?? 100) + i / 60);
     }
-    return `Hs rendered ${world.ocean.renderedHs(world.renderer).toFixed(3)} wanted ${world.ocean.spectrum.hs.toFixed(3)}`;
+    return s.frames ? '' : `Hs rendered ${world.ocean.renderedHs(world.renderer).toFixed(3)} wanted ${world.ocean.spectrum.hs.toFixed(3)}`;
   },
 });
 Object.assign(window, {
@@ -52,6 +52,13 @@ Object.assign(window, {
     w.shot({ ...s, frames: n, t: 200 });
     wait();
     return (performance.now() - t) / n;
+  },
+  parts: async (s: LabShot): Promise<string> => {
+    const w = window as unknown as { shot(q: LabShot): string };
+    world.timer.on = true;
+    for (let i = 0; i < 60; i++) { w.shot({ ...s, frames: 1, t: 100 + i / 60 }); await new Promise((r) => requestAnimationFrame(r)); }
+    world.timer.on = false;
+    return [...world.timer.ms].map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  ');
   },
   quality: (q: keyof typeof QUALITY): void => world.setQuality(QUALITY[q]),
 });

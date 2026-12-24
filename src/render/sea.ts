@@ -54,7 +54,7 @@ uniform sampler2D uSkyLight, uSkyThrough, uEnv, uCover, uChart;
 uniform vec4 uPatch, uCloudAmount, uChartAt;   // uChartAt: chart texture centre rel. to camera (m), 1/size, strength
 uniform vec2 uTile0, uTile1, uTile2, uTile3, uCloudAt;
 uniform vec3 uEye, uMoon, uMoonLight;
-uniform float uCapillary, uCrest, uWake, uLamp; uniform vec3 uLampAt;
+uniform float uFlatF, uRough, uCapillary, uCrest, uWake, uLamp; uniform vec3 uLampAt;
 uniform mat4 uToBoat;
 uniform vec3 uStripA, uStripB;
 in vec2 vOff; in vec3 vPos; in float vHeight;
@@ -90,19 +90,23 @@ void main() {
   vec3 up = normalize(vPos + vec3(0.0, ${(6371000).toFixed(1)}, 0.0));
   vec3 V = -d;
 
+  vec2 m = vec2(0.0), var = vec2(uRough);
+  float foam = 0.0;
+  if (uFlatF > 0.0) {
   vec4 s0 = texture(uSlope0, vOff / uPatch.x + uTile0), s1 = texture(uSlope1, vOff / uPatch.y + uTile1);
   vec4 s2 = texture(uSlope2, vOff / uPatch.z + uTile2), s3 = texture(uSlope3, vOff / uPatch.w + uTile3);
-  vec2 m = s0.xy + s1.xy + s2.xy + s3.xy;
+  m = s0.xy + s1.xy + s2.xy + s3.xy;
   // Slopes too small for this pixel become roughness instead of disappearing.
-  vec2 var = max(vec2(0.0), s0.zw - s0.xy * s0.xy) + max(vec2(0.0), s1.zw - s1.xy * s1.xy)
+  var = max(vec2(0.0), s0.zw - s0.xy * s0.xy) + max(vec2(0.0), s1.zw - s1.xy * s1.xy)
            + max(vec2(0.0), s2.zw - s2.xy * s2.xy) + max(vec2(0.0), s3.zw - s3.xy * s3.xy) + uCapillary;
 
   // The boat's wake: churned water behind, two ridges spreading at the Kelvin angle.
-  float foam = texture(uDisp1, vOff / uPatch.y + uTile1).a * 0.7 + texture(uDisp2, vOff / uPatch.z + uTile2).a * 0.5;
+  foam = texture(uDisp1, vOff / uPatch.y + uTile1).a * 0.7 + texture(uDisp2, vOff / uPatch.z + uTile2).a * 0.5;
   foam = max(foam, wake(bp, uWake));
   float lace = texture(uCover, (vOff / 9.0 + uTile2 * 5.0)).a * 0.6 + texture(uCover, vOff / 2.3 + uTile3 * 3.0).g * 0.4;
   foam = smoothstep(0.0, 1.0, foam * 1.6 - (1.0 - foam) * smoothstep(0.35, 0.65, lace) * 0.9);
   var += foam * 0.05;
+  }
 
   // Seen at a low angle, only the slopes that face you are visible.
   float sig = sqrt(0.5 * (var.x + var.y));
@@ -178,7 +182,7 @@ export function makeSea(shared: Uniforms, rings: number, sectors: number): { mes
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const u: Uniforms = {
-    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1),
+    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1), uFlatF: uni(1),
   };
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);
