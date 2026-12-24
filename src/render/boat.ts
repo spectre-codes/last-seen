@@ -140,7 +140,7 @@ ${LIGHTING}
 uniform vec3 uLevelAt, uLevelUp;
 in vec3 vW, vN, vL; in float vM; in vec4 vS;
 layout(location = 0) out vec4 o;
-const vec3 ABSORB = vec3(3.6, 1.0, 6.4);   // per metre: clear, faintly green diesel
+const vec3 ABSORB = vec3(2.1, 3.0, 10.5);   // per metre: clear straw-coloured diesel
 void main() {
   vec3 n = normalize(uLevelUp);
   float above = dot(vW - uLevelAt, n);
@@ -152,11 +152,11 @@ void main() {
   float depth = top ? 0.20 : 0.17 / max(abs(dot(V, vec3(V.x, 0.15, V.z))), 0.25);
   vec3 T = exp(-ABSORB * depth);
   vec3 bent = normalize(mix(-V, -N, 0.22));
-  vec3 col = skyFrom(bent, 2.6) * T * 0.62;
+  vec3 col = skyFrom(bent, 2.6) * T * mix(0.20, 0.46, smoothstep(-0.30, 0.0, above));   // darker towards the bottom
   vec3 E = toSun(RG + 0.003, uSun.y) * sunSeen(vS);
   float c = max(dot(-V, uSun), 0.0);
   // Sunlight coming through the diesel towards you, brighter near the bottom edge where it gathers.
-  col += E * exp(-ABSORB * 0.15) * (0.035 + 0.16 * pow(c, 3.0) + 1.5 * pow(c, 60.0));
+  col += E * exp(-ABSORB * 0.15) * (0.012 + 0.10 * pow(c, 3.0) + 1.5 * pow(c, 60.0));
   float rim = smoothstep(0.012, 0.0, -above);
   col *= 1.0 - 0.35 * rim * float(!top);
   col += rim * float(!top) * skyFrom(vec3(0.0, 1.0, 0.0), 4.0) * 0.25;

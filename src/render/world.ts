@@ -30,9 +30,9 @@ export interface View {
 export interface Quality { scale: number; cloudDiv: number; cloudSteps: [number, number]; rings: number; sectors: number; msaa: number }
 
 export const QUALITY: Record<'high' | 'mid' | 'low', Quality> = {
-  high: { scale: 1, cloudDiv: 3, cloudSteps: [56, 5], rings: 380, sectors: 340, msaa: 2 },
-  mid: { scale: 0.85, cloudDiv: 4, cloudSteps: [38, 4], rings: 320, sectors: 280, msaa: 2 },
-  low: { scale: 0.7, cloudDiv: 5, cloudSteps: [26, 3], rings: 220, sectors: 180, msaa: 0 },
+  high: { scale: 1, cloudDiv: 2.5, cloudSteps: [84, 5], rings: 380, sectors: 340, msaa: 2 },
+  mid: { scale: 0.85, cloudDiv: 4, cloudSteps: [60, 4], rings: 320, sectors: 280, msaa: 2 },
+  low: { scale: 0.7, cloudDiv: 5, cloudSteps: [42, 3], rings: 220, sectors: 180, msaa: 0 },
 };
 
 export class World {

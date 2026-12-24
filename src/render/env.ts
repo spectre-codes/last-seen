@@ -30,7 +30,7 @@ export class SkyEnv {
       void main() {
         vec3 d = hemiDir(vUv);
         vec3 c = texture(uSkyLight, skyUv(d, 1.0)).rgb;
-        vec4 k = cloudsFrom(vec3(0.0, 0.005, 0.0), d, 1e6, 0.5, 24, 3);
+        vec4 k = cloudsFrom(vec3(0.0, 0.005, 0.0), d, 1e6, 0.5, 36, 3);
         o = vec4(c * k.a + k.rgb, 1.0);
       }`, { ...atmo.uniforms(atmo.sea, sun), ...cloudUniforms, uDip: atmo.sea.dip });
   }

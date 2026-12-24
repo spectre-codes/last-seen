@@ -95,20 +95,31 @@ vec4 cloudsFrom(vec3 eye, vec3 d, float tMax, float jitter, int steps, int light
   if (b.y > 0.0 && t0 >= 0.0 && t1 > t0 && t0 < 220.0 + eye.y * 9.0) {
     t1 = min(t1, t0 + 60.0);
     // Steps grow with distance: fine where a cloud fills the screen, coarse at the horizon.
-    float grow = 1.6 / float(steps);
+    float grow = 2.4 / float(steps);
     float cap = (t1 - t0) / (0.55 * float(steps));
     float dist = t0;
     float seen = 0.0;
     float t = t0, dt = 0.0;
+    // Long strides through clear air. On touching a cloud: step back, then go through it finely.
+    bool inside = false; int clear_ = 0;
     for (int i = 0; i < steps; i++) {
-      dt = min(max(0.07, (t - (eye.y > CT ? t0 : 0.0)) * grow), max(cap, 0.07));
-      if (i == 0) t += jitter * dt; else t += dt;
+      float stride = min(max(0.10, (t - (eye.y > CT ? t0 : 0.0)) * grow), max(cap, 0.10));
+      if (i == 0) t += jitter * stride;
+      else t += inside ? dt : stride;
       if (t > t1) break;
       vec3 q = eye + d * t;
       float h = length(vec3(q.x, q.y + RG, q.z)) - RG;
       vec3 p = vec3(uCloudAt.x + q.x, h, uCloudAt.y + q.z);
+      if (!inside) {
+        if (cumulus(p, false, 0.0) <= 0.0) continue;
+        dt = stride * 0.30;
+        t = max(t0, t - stride + jitter * dt);
+        inside = true; clear_ = 0;
+        continue;
+      }
       float den = cumulus(p, true, exp(-t / 14.0));
-      if (den <= 0.0) continue;
+      if (den <= 0.0) { if (++clear_ > 4) inside = false; continue; }
+      clear_ = 0;
       float od = 0.0;
       float ls = 0.10;
       vec3 lp = p;
