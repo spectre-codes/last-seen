@@ -7,6 +7,8 @@ const cases = (JSON.parse(readFileSync(new URL('real_buoy_dataset_2026.json', ro
 const ids = (JSON.parse(readFileSync(new URL('cloud_reference.json', root), 'utf8')) as { buoys: { id: string }[] }).buoys.map((b) => b.id);
 
 test('GPU cloud matches the CPU cloud within 3%: 50,000 particles, 10 buoys', async ({ page }) => {
+  // After a source change the dev server tells the next page it sees to reload. Not in the middle of a test.
+  await page.routeWebSocket(/.*/, () => {});
   await page.goto('tests/browser/blank.html');
   const rows = await page.evaluate(async (list) => {
     const at = (p: string): string => `/last-seen/src/${p}`;

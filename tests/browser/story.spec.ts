@@ -18,6 +18,7 @@ async function open(page: Page): Promise<void> {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('request', (r) => { const u = new URL(r.url()); if (u.hostname !== 'localhost' && u.protocol.startsWith('http')) problems.push(`outside request: ${u.href}`); });
+  await page.routeWebSocket(/.*/, () => {}); // no reloads from the dev server in the middle of a test
   await page.goto('?step&quality=low');
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
 }

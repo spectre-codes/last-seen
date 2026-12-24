@@ -99,10 +99,12 @@ export class Sound {
     const set = (g: AudioParam, v: number, k = 0.15): void => { g.setTargetAtTime(v, now, k); };
     const slap = clamp(Math.abs(s.boatPitch - this.lastPitch) * 60);
     this.lastPitch = s.boatPitch;
-    set(this.water.gain, 0.55 * near + 0.05 * air);
-    set(this.lap.gain, (0.05 + 0.32 * slap) * near, 0.08);
+    // When the engine dies the ear is still set for it: at first there is almost nothing, then the water.
+    const hush = s.phase === 'dead' && s.engine === 0 ? 0.35 + 0.65 * smooth(1.2, 3.2, s.t) : 1;
+    set(this.water.gain, (0.15 * near + 0.05 * air) * hush);
+    set(this.lap.gain, (0.02 + 0.10 * slap) * near * hush, 0.08);
     set(this.lapTone.frequency, 600 + 900 * slap, 0.1);
-    set(this.wind.gain, (0.10 + 0.32 * (1 - near) * air) * (0.75 + 0.25 * Math.sin(now * 0.7) * Math.sin(now * 0.23)), 0.4);
+    set(this.wind.gain, (0.07 + 0.32 * (1 - near) * air) * (0.75 + 0.25 * Math.sin(now * 0.7) * Math.sin(now * 0.23)), 0.4);
     set(this.windTone.frequency, 380 + 260 * (1 - near) + 90 * Math.sin(now * 0.31), 0.5);
     const running = s.phase === 'opening' || s.phase === 'rise' || s.phase === 'plan' || s.phase === 'run' || (s.phase === 'dead' && s.engine > 0);
     const load = s.phase === 'run' || s.phase === 'plan' ? 1 : 0.35;

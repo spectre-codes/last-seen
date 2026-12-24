@@ -7,9 +7,12 @@
 <title>Last Seen</title>
 <meta name="description" content="A boat is missing. You have one boat and one tank of diesel. Tested on real drifting buoys.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2305080c'/><circle cx='8' cy='8' r='3' fill='%23ff5a26'/></svg>">
+<link rel="preload" href="/boat.bin" as="fetch" crossorigin>
+<link rel="preload" href="/stars.bin" as="fetch" crossorigin>
 </head>
 <body>
 <canvas id="sea" tabindex="0" aria-label="The sea. In the search, drag to draw your route, or use the arrow keys."></canvas>
+<p id="wait">Loading the sea.</p>
 <div id="labels" aria-hidden="true"></div>
 <main id="stage">
   <div id="words" aria-live="polite"><p id="say"></p><div id="acts"></div></div>

@@ -17,6 +17,14 @@ const base = import.meta.env.BASE_URL;
 const q = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!;
 
+const probe = document.createElement('canvas').getContext('webgl2');
+if (!probe?.getExtension('EXT_color_buffer_float') && !probe?.getExtension('EXT_color_buffer_half_float')) {
+  const p = document.querySelector('#wait')!;
+  p.className = 'plain';
+  p.textContent = 'This page draws a real sea and needs WebGL2 with float textures, which this browser does not offer here. Try a current Chrome, Edge or Firefox.';
+  document.querySelector('#corner')!.remove();
+  throw new Error('no WebGL2');
+}
 const [boatBuf, wood, stars] = await Promise.all([
   fetch(`${base}boat.bin`).then((r) => r.arrayBuffer()),
   new TextureLoader().loadAsync(`${base}wood.webp`),
@@ -118,7 +126,7 @@ const frame = (dt: number, draw = true): void => {
 };
 let last = performance.now();
 const tick = (now: number): void => {
-  const ms = now - last;
+  const ms = Math.max(0, now - last); // the first frame can carry a time from before the page was ready
   last = now;
   governor.frame(ms);
   frame(ms / 1000);

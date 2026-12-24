@@ -17,6 +17,9 @@ try {
   }
   await page.waitForTimeout(4000);
   await page.screenshot({ path: shot });
+  const type = await page.evaluate(() => `${getComputedStyle(document.querySelector('#say') ?? document.body).fontFamily} | loaded: ${[...document.fonts].some((f) => f.family.includes('Archivo') && f.status === 'loaded')}`);
+  console.log('typeface:', type);
+  if (!type.startsWith('Archivo') || !type.endsWith('true')) { bad++; console.log('the page is not set in Archivo'); }
   console.log('text on the page:', (await page.locator('body').innerText()).slice(0, 400));
   console.log(bad ? `${bad} problem(s)` : 'no page errors, nothing missing');
 } finally {
