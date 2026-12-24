@@ -12,7 +12,7 @@ float skin(vec3 b) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1.0;
   return texture(uHull, vec2(uv.x, max(uv.y, 0.0))).r * ${f(h.max)} - abs(b.x);
 }
-bool insideHull(vec3 b) { return abs(b.x) < 1.3 && b.y > -1.2 && skin(vec3(b.x, max(b.y, -0.05), b.z)) > 0.0; }
+bool insideHull(vec3 b) { return abs(b.x) < 1.3 && b.y > -1.2 && skin(vec3(b.x, max(b.y, -0.05), b.z)) > -0.03; } // cut inside the wood, not at its face
 // Foam round the hull and behind it.
 float wake(vec3 b, float speed) {
   if (abs(b.x) > 45.0 || b.z > 7.0 || b.z < -170.0) return 0.0;
