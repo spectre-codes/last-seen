@@ -24,6 +24,6 @@ try {
   console.log(bad ? `${bad} problem(s)` : 'no page errors, nothing missing');
 } finally {
   await browser.close();
-  if (server) process.kill(-server.pid);
+  if (server) try { process.kill(-server.pid); } catch { /* it had already stopped */ }
 }
 process.exitCode = bad ? 1 : 0;
