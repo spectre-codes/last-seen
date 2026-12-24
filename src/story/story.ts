@@ -37,6 +37,8 @@ export interface Status {
 }
 
 const WEST = 284 * RAD;
+/** Roughly where the Moon and Venus are at dusk that evening. */
+const MOONWARD = 266 * RAD;
 const PLAN: Cam = { x: 0, y: 0, alt: 50_000, heading: WEST, pitch: -59 * RAD, roll: 0, fov: 45 };
 export const CLIMB_S = 31;
 
@@ -306,8 +308,9 @@ export class Story {
         const alt = clamp(left * 1900, 2.2, PLAN.alt);
         const t = clamp(Math.log(PLAN.alt / alt) / Math.log(PLAN.alt / 2.2));
         const low = smooth(260, 6, alt);
-        const pitch = lerp(PLAN.pitch, -17 * RAD, smooth(0.0, 0.72, t));
-        const dist = (alt / 1000) / Math.tan(lerp(57, 24, smooth(0, 0.72, t)) * RAD);
+        // The horizon comes into view early, so the way down is flown towards the light and not into black water.
+        const pitch = lerp(PLAN.pitch, -11 * RAD, smooth(0.0, 0.62, t));
+        const dist = (alt / 1000) / Math.tan(lerp(57, 17, smooth(0, 0.62, t)) * RAD);
         const b = this.p.boat;
         const follow = smooth(0.0, 0.42, t);
         const chase: Cam = {
@@ -351,14 +354,16 @@ export class Story {
     } else if (this.shot === 'final') {
       // Up from the boat, round in front of the drift so the lights stream past underneath, over the
       // top into sunlight, then down again to the place where the buoy was.
-      const a = Math.exp(finalAlt(t));
-      const front = smooth(8, 14.5, t) * (1 - smooth(16.5, 22.5, t));
       const near = smooth(23, CLIMB_S, t);
+      // A phone held upright sees less to the sides, so the end is framed from further out.
+      const tall = clamp((1 - aspect(this.p.world)) * 2);
+      const a = Math.exp(finalAlt(t)) * (1 + 0.55 * tall * near);
+      const front = smooth(8, 14.5, t) * (1 - smooth(16.5, 22.5, t));
       const h = climbHour(t) / 24;
       const low = smooth(Math.log(200), Math.log(20_000), Math.log(a));
       const hd = lerpAngle(lerpAngle(WEST, 252 * RAD, front), 290 * RAD, smooth(17, 23, t));
       const down = lerp(lerp(lerp(24, 30, low), 25, front), 37, near);
-      const share = lerp(lerp(0.52, 0.80, front) * h, 0.83, near);
+      const share = lerp(lerp(0.52, 0.80, front) * h, lerp(0.83, 0.60, tall), near);
       const at: Pt = [lerp(boat.x, answer.truth[0] * share, s), lerp(boat.y, answer.truth[1] * share, s)];
       const d = (a / 1000) / Math.tan(down * RAD);
       const side = d * 0.20 * clamp(aspect(this.p.world) - 1, 0, 1) * smooth(17, 23, t);
@@ -387,11 +392,13 @@ export class Story {
     const gap = this.p.world.gap;
     const above = smooth(Math.log(2_500), Math.log(16_000), Math.log(alt));
     const after = this.phase === 'climb' || this.phase === 'end';
-    // Low on the water the sky is left whole.
-    const on = smooth(Math.log(20), Math.log(450), Math.log(alt));
+    // In the opening the sky is left whole. At the end of the run it is clear where the Moon and Venus stand.
+    const early = this.phase === 'opening' || this.phase === 'rise';
+    const on = early ? smooth(Math.log(20), Math.log(450), Math.log(alt)) : 1;
+    const ahead = early ? 0 : 2.6 * (1 - above);
     const [x, y] = after ? this.p.answer.truth.map((v) => v * 0.5) : this.pan;
-    gap.x = lerp(this.cam.x, x, above);
-    gap.y = lerp(this.cam.y, y, above);
+    gap.x = lerp(this.cam.x + ahead * Math.sin(MOONWARD), x, above);
+    gap.y = lerp(this.cam.y + ahead * Math.cos(MOONWARD), y, above);
     gap.inner = on * lerp(3, after ? 14 : 12, above);
     gap.outer = on * lerp(8, after ? 62 : 44, above);
   }
@@ -411,13 +418,13 @@ export class Story {
 
     p.judge.mesh.visible = this.path.length > 1 && high > 0;
     p.judge.u.uTo.value = this.run;
-    p.judge.u.uGain.value = g * high * lerp(1.0, 0.30, after ? smooth(6, 14, t) : 0);
-    p.judge.u.uWidth.value = 2.0 * px;
+    p.judge.u.uGain.value = g * high * lerp(1.5, 0.30, after ? smooth(6, 14, t) : 0);
+    p.judge.u.uWidth.value = 2.4 * px;
     p.planned.mesh.visible = !after && this.path.length > 1 && high > 0;
     p.planned.u.uFrom.value = this.run;
     p.planned.u.uTo.value = this.plannedKm;
-    p.planned.u.uGain.value = g * high * 0.55;
-    p.planned.u.uWidth.value = 1.6 * px;
+    p.planned.u.uGain.value = g * high * 1.0;
+    p.planned.u.uWidth.value = 1.9 * px;
 
     p.app.mesh.visible = after && t > CUE.plan;
     p.app.u.uTo.value = p.app.length * ease(ramp(CUE.plan, CUE.planEnd, t));

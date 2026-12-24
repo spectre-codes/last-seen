@@ -124,7 +124,7 @@ export class Page {
     const day = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const d = $<HTMLDialogElement>('notes');
     d.innerHTML = `
-      <h1 id="notes-title">What is real here</h1>
+      <h1 id="notes-title" tabindex="-1" autofocus>What is real here</h1>
       <p>The missing boat is a stand-in for a real NOAA drifting buoy, number ${m.id}, in the ${m.basin}. We hid where it went, predicted it, spent the same fuel two ways, and then looked.</p>
       <ul>
         <li>Start and end: ${day(m.start)} to ${day(m.end)} UTC. The orange line joins ${a.fixes.length} position fixes published by NOAA.</li>

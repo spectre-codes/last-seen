@@ -16,7 +16,7 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; font-stretch: 100%; -w
 #say b { font-weight: inherit; color: var(--lost); }
 #acts { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 20px; pointer-events: auto; transition: opacity 0.4s; }
 #acts:empty { margin: 0; }
-button { font: 600 17px/1 Archivo, system-ui, sans-serif; color: var(--ink); background: none; border: 0; padding: 14px 4px; cursor: pointer; text-underline-offset: 0.3em; }
+button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-serif; color: var(--ink); background: none; border: 0; padding: 14px 4px; cursor: pointer; text-underline-offset: 0.3em; }
 #acts button { background: rgb(6 14 20 / 0.62); padding: 15px 20px 14px; border-radius: 3px; }
 #acts button:hover { background: rgb(18 34 44 / 0.86); }
 #acts button.main { background: var(--ink); color: #071017; }
@@ -33,6 +33,7 @@ button { font: 600 17px/1 Archivo, system-ui, sans-serif; color: var(--ink); bac
 .label.big { font-size: clamp(17px, 1.5vw, 24px); font-variant-numeric: tabular-nums; }
 #notes { max-width: 44rem; width: calc(100vw - 32px); max-height: 84vh; overflow: auto; border: 0; border-radius: 4px; padding: clamp(20px, 4vw, 40px); background: #0b151c; color: var(--ink); font-weight: 420; }
 #notes::backdrop { background: rgb(3 7 11 / 0.6); }
+#notes h1:focus { outline: none; }
 #notes h1 { margin: 0 0 0.6em; font-size: 28px; font-weight: 640; font-stretch: 108%; line-height: 1.1; }
 #notes h2 { margin: 1.5em 0 0.35em; font-size: 18px; font-weight: 640; }
 #notes p, #notes ul { margin: 0 0 0.8em; }

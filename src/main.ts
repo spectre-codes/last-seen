@@ -66,6 +66,8 @@ const toSea = (e: PointerEvent): [number, number] | null => {
   held = [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2];
   return world.pick(...held);
 };
+// Without this, a phone treats the end of a stroke as a scroll still in motion, and the next tap on a button only stops it.
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('pointerdown', (e) => {
   sound.start();
   canvas.setPointerCapture(e.pointerId);

@@ -32,7 +32,7 @@ export class Particles {
         int k = min(int(s), ${cloud.steps - 1});
         return mix(texelFetch(uPos, ivec3(t, k), 0).xy, texelFetch(uPos, ivec3(t, k + 1), 0).xy, s - float(k));
       }`;
-    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
     const dots = new THREE.BufferGeometry();
     dots.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 3), 3));
     const pts = new THREE.Points(dots, new THREE.ShaderMaterial({
@@ -85,7 +85,7 @@ export class Track {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 2, 1, 3]);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
         precision highp float;
@@ -229,7 +229,7 @@ export class Beacon {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
     this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `precision highp float; uniform vec2 uAt; uniform float uSize; ${PLACE}
         void main() { gl_Position = projectionMatrix * viewMatrix * vec4(at(uAt), 1.0); gl_PointSize = uSize; }`,
       fragmentShader: /* glsl */ `

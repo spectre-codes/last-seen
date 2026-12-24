@@ -40,7 +40,7 @@ export class Evening {
     const s = w.sunAlt;
     // Looking straight down there is no bright air in the picture, and a camera opens up.
     const high = smooth(Math.log(4_000), Math.log(90_000), Math.log(Math.max(cam.alt, 1))) * smooth(-0.95, -0.55, cam.pitch);
-    const down = smooth(-0.62, -1.0, cam.pitch) * smooth(500, 5000, cam.alt);
+    const down = smooth(-0.30, -0.95, cam.pitch) * smooth(120, 2500, cam.alt);
     w.exposure = 2 ** (lerp(LOW(s), HIGH(s), high) + down * lerp(0.35, 1.7, smooth(0, -6, s)));
     const dusk = smooth(1, -7, s);
     w.grade.final.u.uBalance.value.set(lerp(1, 0.86, dusk), lerp(1, 0.98, dusk), lerp(1, 1.16, dusk));
