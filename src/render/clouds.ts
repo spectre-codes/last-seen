@@ -235,7 +235,7 @@ export class Clouds {
           vec4 s = texture(uRaw, vUv + px * vec2(x, y));
           sum += s; sq += s * s;
         }
-        vec4 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.8 + 1e-5;
+        vec4 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.8 + vec4(mean.rgb * 0.01, 1e-4);
         vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
         vec3 d = normalize(f.xyz / f.w);
         // Where was this bit of cloud last frame? Use the height of the cumulus layer.

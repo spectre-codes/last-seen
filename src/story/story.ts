@@ -418,12 +418,13 @@ export class Story {
 
     p.judge.mesh.visible = this.path.length > 1 && high > 0;
     p.judge.u.uTo.value = this.run;
-    p.judge.u.uGain.value = g * high * lerp(1.5, 0.30, after ? smooth(6, 14, t) : 0);
+    p.judge.u.uAlpha.value = p.planned.u.uAlpha.value = high;
+    p.judge.u.uGain.value = g * lerp(1.5, 0.30, after ? smooth(6, 14, t) : 0);
     p.judge.u.uWidth.value = 2.4 * px;
     p.planned.mesh.visible = !after && this.path.length > 1 && high > 0;
     p.planned.u.uFrom.value = this.run;
     p.planned.u.uTo.value = this.plannedKm;
-    p.planned.u.uGain.value = g * high * 1.0;
+    p.planned.u.uGain.value = g;
     p.planned.u.uWidth.value = 1.9 * px;
 
     p.app.mesh.visible = after && t > CUE.plan;

@@ -134,7 +134,7 @@ void main() {
   // Low sun shining through the thin top of a wave towards you.
   float through = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z)))), 3.0);
   float crest = smoothstep(-0.1, 1.0, vHeight / uCrest) * (0.35 + 2.0 * clamp(dot(m, m) * 6.0, 0.0, 1.0));
-  water += sunE * through * crest * vec3(0.003, 0.024, 0.021) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0);
+  water += sunE * through * crest * vec3(0.003, 0.024, 0.021) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0 - uEye.y / 25.0);
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;

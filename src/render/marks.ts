@@ -80,7 +80,7 @@ export class Track {
   private cap = 0;
 
   constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, color: THREE.Vector3, order = 12) {
-    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uDash: uni(0) };
+    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uDash: uni(0), uAlpha: uni(1) };
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -113,12 +113,13 @@ export class Track {
         }`,
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform vec3 uColor; uniform float uGain, uDash; in vec2 vP; in float vLen, vRun, vW; layout(location = 0) out vec4 o;
+        uniform vec3 uColor; uniform float uGain, uDash, uAlpha; in vec2 vP; in float vLen, vRun, vW; layout(location = 0) out vec4 o;
         void main() {
           float d = length(vec2(vP.x - clamp(vP.x, 0.0, vLen), vP.y));
           float a = smoothstep(vW + 0.6, vW - 0.6, d);
           if (uDash > 0.0) a *= smoothstep(0.30, 0.24, abs(fract(vRun / uDash) - 0.5));
           if (a < 0.004) discard;
+          a *= uAlpha;
           o = vec4(uColor * uGain * a, a);
         }`,
     }));

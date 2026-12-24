@@ -41,7 +41,9 @@ export class Evening {
     // Looking straight down there is no bright air in the picture, and a camera opens up.
     const high = smooth(Math.log(4_000), Math.log(90_000), Math.log(Math.max(cam.alt, 1))) * smooth(-0.95, -0.55, cam.pitch);
     const down = smooth(-0.30, -0.95, cam.pitch) * smooth(120, 2500, cam.alt);
-    w.exposure = 2 ** (lerp(LOW(s), HIGH(s), high) + down * lerp(0.35, 1.7, smooth(0, -6, s)));
+    // Low over the water and looking down, there is only dark sea in the frame.
+    const over = smooth(-0.18, -0.75, cam.pitch) * smooth(12, 120, cam.alt) * (1 - smooth(1_500, 14_000, cam.alt));
+    w.exposure = 2 ** (lerp(LOW(s), HIGH(s), high) + down * lerp(0.35, 1.7, smooth(0, -6, s)) + over * 1.5);
     const dusk = smooth(1, -7, s);
     w.grade.final.u.uBalance.value.set(lerp(1, 0.86, dusk), lerp(1, 0.98, dusk), lerp(1, 1.16, dusk));
     w.starGain((0.16 * smooth(-1.5, -9, s) + 1.3 * high * smooth(4, -6, s)) / w.exposure, 0.2 / w.exposure);
