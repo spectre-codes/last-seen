@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=gl-egl', '--ozone-platform=headless', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
 const c = process.argv[2] ?? '0.6';
-await p.goto(`file:///home/war-daddy/Projects/GenHacks/look_v3/LAST_SEEN_look_test_v3.html?t=10&c=${c}`);
+await p.goto(`${new URL('../../look_v3/LAST_SEEN_look_test_v3.html', import.meta.url)}?t=10&c=${c}`);
 await p.waitForFunction(() => window.__ready === 1, null, { timeout: 60000 });
 console.log(await p.evaluate(async () => {
   const T = gl.getExtension('EXT_disjoint_timer_query_webgl2');
