@@ -11,9 +11,6 @@ const EXPOSE = curve([[-26, 10.35], [-14, 10.35], [-10, 10.4], [-8, 10.25], [-6,
 /** How bright the photographed sky stands in the picture: mean sky times exposure. */
 const SKY = curve([[-10, 0.10], [-6, 0.17], [-2, 0.26], [3, 0.34], [12, 0.42], [40, 0.50]]);
 
-/** Hours between the buoy's day and the hour at which we play it, so that the story ends at sunrise. */
-export const SHIFT_H = 1;
-
 export class Daylight {
   private readonly from: number;
   private readonly to: number;
@@ -24,7 +21,7 @@ export class Daylight {
   sunAz = 0;
 
   /** `end`: when the buoy's 24 hours were over. The morning after it is the morning of both searches. */
-  constructor(private readonly world: World, private readonly end: Date, private readonly lat: number, private readonly lon: number) {
+  constructor(private readonly world: World, private readonly end: Date, private readonly lat: number, private readonly lon: number, private readonly shiftH: number) {
     const near = new Date(end.getTime() - 3 * 3.6e6);
     this.from = whenSunAt(this.bottom, near, lat, lon, 1).getTime();
     this.to = whenSunAt(this.top, near, lat, lon, 1).getTime();
@@ -35,9 +32,9 @@ export class Daylight {
     return new Date(lerp(this.from, this.to, (alt - this.bottom) / (this.top - this.bottom)));
   }
 
-  /** The missing boat's own day: `hours` after it was last seen, played SHIFT_H later than the data. */
+  /** The missing boat's own day: `hours` after it was last seen, played `shiftH` later than the data. */
   adrift(hours: number, of: number): Date {
-    return new Date(this.end.getTime() + (SHIFT_H + hours - of) * 3.6e6);
+    return new Date(this.end.getTime() + (this.shiftH + hours - of) * 3.6e6);
   }
 
   set(date: Date, cam: { x: number; y: number; alt: number; pitch: number }): void {

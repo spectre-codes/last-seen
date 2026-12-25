@@ -4,12 +4,19 @@ import example from '../data/example.json';
 import { LIGHTS, TANK_KM, farthest, found, table } from '../proof/field.ts';
 import { LIMIT, SEES } from '../search/plan.ts';
 import { REPO } from '../sealed/data.ts';
-import type { Answer } from './answer.ts';
+import type { Answer, Verdict } from './answer.ts';
 
-export interface NotesMeta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; shiftH: number; sea: { wave_height: number; wind_speed_ms: number } }
+export interface NotesMeta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; shiftH: number; lon: number; sea: { time: string; wave_height: number; wind_speed_ms: number } }
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
 const date = (iso: string, o: Intl.DateTimeFormatOptions): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
 const link = (url: string, name: string): string => `<a href="${url}" rel="noopener">${name}</a>`;
+
+const reach = (who: string, v: Verdict): string => v.reachKm === null ? `${who} never gets closer than ${v.closestKm.toFixed(1)} km.` : `${who} comes within 2 km after ${v.reachKm.toFixed(0)} km.`;
+/** The time of day by the Sun, in words. */
+function partOfDay(iso: string, lon: number): string {
+  const h = (new Date(iso).getUTCHours() + lon / 15 + 48) % 24;
+  return h < 6 ? 'before dawn' : h < 12 ? 'in the morning' : h < 18 ? 'in the afternoon' : 'in the evening';
+}
 
 export function notes(a: Answer, m: NotesMeta): string {
   const at = (iso: string): string => date(iso, { ...DAY, hour: '2-digit', minute: '2-digit' });
@@ -29,22 +36,22 @@ export function notes(a: Answer, m: NotesMeta): string {
       <li>The buoy's start and end: ${at(m.start)} to ${at(m.end)} UTC, ${m.fixes} positions published by NOAA.</li>
       <li>Where the clouds are: a NASA satellite picture of this sea from ${date(m.sky, DAY)}. It is a daytime picture and we show it as night. The height of the clouds, their fine shape and the light on them are ours. We opened the clouds over the drift, or some would have covered it.</li>
       <li>The Sun, Moon, Venus and stars stand where they stood over that place at the hour we play.</li>
-      <li>The waves are ${m.sea.wave_height} m high because the wave model gives that for this place and morning.</li>
+      <li>The waves are ${m.sea.wave_height} m high because the wave model gives that for this place at ${at(m.sea.time)} UTC.</li>
     </ul>
     <h2>Calculated in the film</h2>
     <ul>
       <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data for those 24 hours, with random errors sized on 55 other buoys. Where it is brighter, more runs end. Nothing else shapes it.</li>
       <li>This is a test on a day that was already past. It was not a prediction made in advance.</li>
       <li>Both searches are calculated. Nobody sailed them. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
-      <li>The app comes within 2 km after ${a.app.reachKm?.toFixed(0) ?? 'no'} km. A search around the last seen point never gets closer than ${a.aroundLastSeen.closestKm.toFixed(1)} km.</li>
+      <li>${reach('The app', a.app)} ${reach('A search around the last seen point', a.aroundLastSeen)}</li>
       <li>The test assumes the target holds still while you search. A real one would not.</li>
     </ul>
     <h2>Story</h2>
     <ul>
       <li>Both boats and the lamp. The buoy you see on the water is drawn from the general shape of such buoys. The photograph shows two real ones of that kind, not this one (${link('https://www.climate.gov/news-features/climate-tech/doing-their-part-drifter-buoys-provide-ground-truth-climate-data', 'NOAA Climate.gov')}, courtesy NOAA Atlantic Oceanographic and Meteorological Laboratory).</li>
-      <li>The hour. The buoy's 24 hours ended at ${date(m.end, { hour: '2-digit', minute: '2-digit' })} UTC, before dawn at that place. We play the missing boat's day ${m.shiftH} hour later than the data and the end of the app's search about two hours later, so that both searches happen in the morning and the Sun comes up while you watch.</li>
-      <li>The skies at sea level are photographs of other places, turned so that the Sun stands at its real bearing. The wind was light that morning, ${m.sea.wind_speed_ms.toFixed(1)} m/s. We drew more whitecaps than that, without changing the height of the waves.</li>
-      <li>This buoy was chosen to tell the story. The model does not always do this well.</li>
+      <li>The hour. The buoy's 24 hours ended at ${date(m.end, { hour: '2-digit', minute: '2-digit' })} UTC, ${partOfDay(m.end, m.lon)} at that place. We play the missing boat's day ${m.shiftH} hour${m.shiftH > 1 ? 's' : ''} later than the data and both searches on the morning after it, so that the Sun comes up while you watch.</li>
+      <li>The skies at sea level are photographs of other places, turned so that the Sun stands at its real bearing. The wind was ${m.sea.wind_speed_ms.toFixed(1)} m/s. How many whitecaps we drew does not follow from that; the height of the waves does follow the data.</li>
+      <li>${a.app.found ? 'This buoy was chosen to tell the story. The model does not always do this well: <a href="#/atlantic">see a day it failed</a>.' : `This buoy was chosen because the model failed on it. ${a.missKm >= Math.max(...LIGHTS.map((l) => l.miss)) - 0.1 ? `Of the ${n} it is the worst miss.` : ''}`}</li>
     </ul>
 
     <h2>The ${n} buoys</h2>

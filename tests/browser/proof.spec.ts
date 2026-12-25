@@ -60,7 +60,7 @@ for (const [name, viewport] of [['a small laptop', { width: 1366, height: 650 }]
     await page.locator('#sea').focus();
     await page.keyboard.press('ArrowLeft');
     await lit();
-    await expect(page.locator('#one')).toContainText('It drifted 171.8 km in 24 hours.');
+    await expect(page.locator('#one')).toContainText('It drifted 171.7 km in 24 hours.');
     await expect(page.locator('#one')).toContainText('The app: not found.');
     const spot = await page.evaluate(() => { const { proof } = (window as unknown as Win).lastSeen; proof.picked = null; return proof.world.toScreen(0, 0)!; });
     await page.mouse.click(spot.x, spot.y);

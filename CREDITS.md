@@ -8,7 +8,7 @@ Everything here that did not come from this project, with its source and licence
 |---|---|---|
 | Drifting buoys: positions of 173 test buoys and 55 tuning buoys, and the fixes of the buoys in the stories | [NOAA OSMC](https://osmc.noaa.gov/) through its ERDDAP server | US government data, public domain |
 | Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
-| Cloud positions: VIIRS corrected reflectance, 17 December 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
+| Cloud positions: VIIRS corrected reflectance, 17 December, 15 August and 15 July 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
 | Stars: the 5,070 brightest of the HYG database v4.4, by David Nash | [HYG database](https://codeberg.org/astronexus/hyg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Our file `public/stars.bin` is made from it and has the same licence |
 | Coastlines: 1:50m land, version of the natural-earth-vector repository. Our file `public/land.bin` | [Natural Earth](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/) | Public domain |
 | How the wind pushes boats and people: five of the rates in Allen's field data | [Breivik and Allen, 2008](https://arxiv.org/abs/1111.1102), J. Marine Systems 69, compared with the table in [OpenDrift](https://github.com/OpenDrift/opendrift) | Published numbers, cited |
@@ -51,7 +51,7 @@ Everything here that did not come from this project, with its source and licence
 ## What we changed or invented
 
 - **Story:** both boats, the lamp, and that anyone is missing. The drift is the drift of a real buoy.
-- **The hour:** the missing boat's day is played one hour later than the data, and the searches on the morning after.
+- **The hour:** the missing boat's day is played later than the data, so that each story ends at sunrise: 1 hour in the Indian Ocean, 15 in the Pacific, 8 in the North Atlantic. The searches are on the morning after.
 - **Clouds:** their places are real. Their height, fine shape and light are ours. The satellite picture was taken by day and is shown as night. We opened the clouds over the drift.
 - **Waves:** generated, but as high, as long and from the same direction as the wave model gives for that place and morning.
 - Venus is drawn dimmer than it was, and the night sky far brighter than the eye would see it.

@@ -18,6 +18,9 @@ it('the tables in the README are the tables of the app', () => {
 it('and so are the numbers in its sentences', () => {
   const a = solve(story.case, story.fixes as [string, number, number][]);
   expect(readme).toContain(`which drifted ${a.driftKm.toFixed(1)} km`);
+  const worst = LIGHTS.reduce((a, b) => (b.miss > a.miss ? b : a));
+  expect(worst.id).toBe('7810646');
+  expect(readme).toContain(`it is ${worst.miss.toFixed(1)} km off, its worst miss of all`);
   expect(readme).toContain(`The app never finds ${LIGHTS.length - found(1).length} of the ${LIGHTS.length}.`);
   const atl = LIGHTS.filter((l) => l.basin === 'North Atlantic');
   expect(readme).toContain(`it finds ${found(1, atl).length} of ${atl.length}, the simple search ${found(0, atl).length}.`);
@@ -27,7 +30,7 @@ it('and so are the numbers in its sentences', () => {
 it('no word that we agreed never to use, in the README or in the notes', async () => {
   const { notes } = await import('../../src/story/notes.ts');
   const a = solve(story.case, story.fixes as [string, number, number][]);
-  const text = plain(notes(a, { id: '7810887', basin: 'Indian Ocean', start: story.case.t_start, end: story.case.t_end, sky: '2026-12-17', fixes: story.fixes.length, shiftH: 1, sea: story.sea }));
+  const text = plain(notes(a, { id: '7810887', basin: 'Indian Ocean', start: story.case.t_start, end: story.case.t_end, sky: '2026-12-17', fixes: story.fixes.length, shiftH: 1, lon: story.case.lon0, sea: story.sea }));
   console.log(text);
   for (const t of [text, readme]) {
     expect(t).not.toMatch(/saves? lives|accurate|AI-powered|tested on real boats(?<!not (been )?tested on real boats)|forecast currents|undefined|NaN/i);

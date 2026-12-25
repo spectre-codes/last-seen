@@ -1,6 +1,5 @@
 import './style.css';
 import { TextureLoader, Vector3, type Texture } from 'three';
-import story from './data/story-7810887.json';
 import sats from './data/clouds.json';
 import { readCloudLayer, simulateCloud } from './gpu/cloudSim.ts';
 import { cloudStats, simulateCloudCpu } from './model/cloud.ts';
@@ -22,10 +21,14 @@ import { Rounds } from './sealed/scene.ts';
 import { ProofPage } from './proof/page.ts';
 import { Proof } from './proof/proof.ts';
 import { Reveal } from './story/reveal.ts';
+import { STAGES, stageAt } from './story/stages.ts';
 import { Story } from './story/story.ts';
 
+// One story is loaded at a time. The other parts of the app lie over the first one's sea.
+const stage = stageAt(location.hash) ?? STAGES[0];
+const { data: story } = stage;
 const { case: buoy, sea } = story;
-const sat = sats.indian;
+const sat = sats[stage.sky];
 const base = import.meta.env.BASE_URL;
 const q = new URLSearchParams(location.search);
 const COLD = new Vector3(0.62, 0.84, 1.0);
@@ -42,7 +45,7 @@ if (!probe?.getExtension('EXT_color_buffer_float') && !probe?.getExtension('EXT_
 const load = (f: string): Promise<Texture> => new TextureLoader().loadAsync(`${base}${f}`);
 const [boatBuf, wood, stars, land, near, wide, ...skies] = await Promise.all([
   fetch(`${base}boat.bin`).then((r) => r.arrayBuffer()), load('wood.webp'), fetch(`${base}stars.bin`).then((r) => r.arrayBuffer()), fetch(`${base}land.bin`).then((r) => r.arrayBuffer()),
-  load('sky/indian-near.webp'), load('sky/indian-wide.webp'), ...SKY_NAMES.map((n) => load(`sky/${n}.webp`)),
+  load(`sky/${stage.sky}-near.webp`), load(`sky/${stage.sky}-wide.webp`), ...SKY_NAMES.map((n) => load(`sky/${n}.webp`)),
 ]);
 const photo = new PhotoSky(Object.fromEntries(SKY_NAMES.map((n, i) => [n, skies[i]])) as Record<SkyName, Texture>);
 const world = new World(canvas, sea, photo, { meta: sat, near, wide, lat0: buoy.lat0, lon0: buoy.lon0 });
@@ -58,10 +61,10 @@ const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225)
 const few = simulateCloudCpu(answer.prepared, 4000, 7, cloud.steps);
 const stats = Array.from({ length: cloud.steps + 1 }, (_, k) => cloudStats(few, 4000, k * 8000));
 const glow = new Glow(cloud, stats, (h) => ({ xy: readCloudLayer(world.renderer, cloud, h), stride: 2 }));
-const reveal = new Reveal(answer, TANK_KM);
+const reveal = new Reveal(answer, TANK_KM, stage.under);
 const line = (c: Vector3): Track => new Track(world.origin, world.res, c);
 const parts = {
-  world, boat, float, answer, reveal, glow, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0),
+  world, boat, float, answer, reveal, glow, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0, stage.shiftH), stage,
   judge: line(COLD), planned: line(COLD), app: line(COLD), strips: null as unknown as Strips,
 };
 parts.strips = new Strips([parts.judge, parts.app]);
@@ -69,7 +72,7 @@ world.marks.add(parts.planned.mesh);
 
 const tale = new Story(parts);
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea, sky: sat.date, fixes: story.fixes.length });
+const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea, sky: sat.date, fixes: story.fixes.length, shiftH: stage.shiftH, lon: buoy.lon0, key: stage.key });
 const sound = new Sound();
 const proof = new Proof(world);
 proof.calm = tale.calm;
@@ -159,7 +162,12 @@ addEventListener('hashchange', () => {
   const black = document.querySelector('#cut')!;
   black.classList.add('on');
   clearTimeout(cutting);
-  cutting = window.setTimeout(() => { enter(asked()); cutting = window.setTimeout(() => black.classList.remove('on'), 60); }, 340);
+  const next = stageAt(address);
+  cutting = window.setTimeout(() => {
+    // Another story is another sea: start the page again under its address.
+    if (next && next !== stage) { location.reload(); return; }
+    enter(asked()); cutting = window.setTimeout(() => black.classList.remove('on'), 60);
+  }, 340);
 });
 const wanted = q.get('quality');
 const governor = new Governor(world, wanted && wanted in QUALITY ? (wanted as keyof typeof QUALITY) : null);

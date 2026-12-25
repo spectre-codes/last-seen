@@ -11,6 +11,7 @@ Most people search where it was last seen. The sea has carried it away since the
 | | |
 |---|---|
 | **The film** (`#/`) | One story in 78 seconds. You search where the boat was last seen and run dry. The app searches with the same diesel. Then the Sun comes up on what was really there: NOAA buoy 7810887, which drifted 69.7 km. |
+| **Two more days** (`#/pacific`, `#/atlantic`) | The same film for two other buoys. In the Pacific the app finds it. In the North Atlantic it is 107.5 km off, its worst miss of all, and finds nothing. All three were chosen to tell a story; the proof is in the next row. |
 | **All 173 buoys** (`#/proof`) | One buoy proves nothing, so here are all of them, drawn from one starting point, found and not found. |
 | **Predictions made in advance** (`#/sealed`) | Rounds that are written down, fingerprinted and time-stamped before the answers exist. They live in a repository of their own, `last-seen-sealed`, and are read live. If they cannot be loaded, the page says so and shows nothing. |
 | **Plan a search** (`#/search`) | Any sea between 70° south and 70° north. Give the last seen point, harbour, speed and fuel. You get a place to go, legs to steer by compass and clock, and a card to print in English and Urdu. |

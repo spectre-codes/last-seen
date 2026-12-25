@@ -33,7 +33,7 @@ export class Reveal {
   private readonly clock: (t: number) => number;
   private readonly hoursLine: string;
 
-  constructor(a: Answer, readonly tankKm: number) {
+  constructor(a: Answer, readonly tankKm: number, private readonly under = '') {
     this.found = a.app.reachKm !== null;
     this.stopKm = a.app.reachKm ?? tankKm;
     const drift = DISSOLVE_S + 0.2;
@@ -68,7 +68,7 @@ export class Reveal {
 
   private caption(t: number): string {
     const { at } = this;
-    if (t < at.grown - 0.9) return '';
+    if (t < at.grown - 0.9) return t > at.drift + 0.4 && t < at.grown - 1.6 ? this.under : '';
     if (t < at.glow) return this.hoursLine;
     if (t < at.ask) return 'It could be anywhere in this glow.';
     if (t < at.app - 0.1) return 'Where would you look now?';

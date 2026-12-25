@@ -1,4 +1,5 @@
 // The words of the proof scene. Every number is counted from the lights in field.ts.
+import { stageOf } from '../story/stages.ts';
 import { roomLinks } from '../story/rooms.ts';
 import { words } from '../story/words.ts';
 import { LIGHTS, TANK_KM, farthest, found, table, type Light, type Row, type Search } from './field.ts';
@@ -124,8 +125,10 @@ export class ProofPage {
     const one = $('one');
     if (p.picked === null) { one.textContent = 'Each light is one buoy. Tap one, or use the arrow keys.'; return; }
     const l = LIGHTS[p.picked];
+    const story = stageOf(l.id);
     const how = (s: Search): string => l.reach[s] === null ? 'not found' : `found after ${l.reach[s]!.toFixed(0)} km`;
-    one.innerHTML = `<b>Buoy ${l.id}</b>, ${l.basin}, ${day(l.start)}. It drifted ${l.km.toFixed(1)} km in ${l.hours.toFixed(0)} hours. The app was ${l.miss.toFixed(1)} km off. Search where last seen: ${how(0)}. The app: ${how(1)}.`;
+    one.innerHTML = `<b>Buoy ${l.id}</b>, ${l.basin}, ${day(l.start)}. It drifted ${l.km.toFixed(1)} km in ${l.hours.toFixed(0)} hours. The app was ${l.miss.toFixed(1)} km off. Search where last seen: ${how(0)}. The app: ${how(1)}.${story ? ` <a href="#${story.key && `/${story.key}`}">See its story</a>` : ''}`;
+
   }
 
   private place(rest: boolean): void {

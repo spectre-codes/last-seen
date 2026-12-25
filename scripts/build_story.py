@@ -15,8 +15,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# The same NOAA observations from two of its servers. The second keeps 90 days and has fewer fixes per day.
+# The same NOAA observations from two of its servers. The last keeps 90 days and has fewer fixes per day.
 ERDDAP = ["https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/OSMC_RealTime.csv",
+          "https://osmc.noaa.gov/erddap/tabledap/OSMC_flattened.csv",
           "https://osmc.noaa.gov/erddap/tabledap/OSMC_30day.csv"]
 MARINE = "https://marine-api.open-meteo.com/v1/marine"
 WIND = "https://archive-api.open-meteo.com/v1/archive"
@@ -30,7 +31,7 @@ def get(url: str) -> str:
 def fixes_of(q: str) -> list[list[str]]:
     for server in ERDDAP:
         try:
-            with urllib.request.urlopen(server + urllib.parse.quote(q, safe="?&=,:"), timeout=8) as r:
+            with urllib.request.urlopen(server + urllib.parse.quote(q, safe="?&=,:"), timeout=45 if "flattened" in server else 8) as r:
                 return list(csv.reader(io.StringIO(r.read().decode())))[2:]
         except OSError as e:
             print("no answer from", server.split("/")[2], e)

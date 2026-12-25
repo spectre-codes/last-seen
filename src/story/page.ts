@@ -1,13 +1,13 @@
 // The words on the page. Every number shown here is computed in answer.ts from the stored data.
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
-import { SHIFT_H } from './light.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';
-import { words } from './words.ts';
+import { STAGES } from './stages.ts';
+import { words, type Act } from './words.ts';
 
-interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; sea: { wave_height: number; wind_speed_ms: number; time: string } }
+interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; shiftH: number; lon: number; key: string; sea: { wave_height: number; wind_speed_ms: number; time: string } }
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** A number and its unit never part at the end of a line. */
 const km = (n: number): string => `<i>${n.toFixed(1)} km</i>`;
@@ -54,10 +54,13 @@ export class Page {
   verdict(s: Status): string {
     const { answer: a, meta: m } = this;
     const app = `The app was ${km(a.missKm)} off and ${a.app.found ? 'found' : 'missed'} it.`;
+    // Said against what the app did: "does not" after a find, "misses it too" after a miss, and a win of the other plainly.
+    const last = a.aroundLastSeen.found;
     const other = s.own && s.mine
       ? s.mine.found ? 'You found it.' : a.app.found ? 'You did not.' : 'You missed it too.'
-      : a.aroundLastSeen.found ? 'A search where it was last seen finds it too.' : 'A search where it was last seen does not.';
-    return `It drifted <b>${a.driftKm.toFixed(1)} km</b>. ${app} ${other}<small>NOAA buoy ${m.id}, ${this.span()}</small>`;
+      : a.app.found ? last ? 'A search where it was last seen finds it too.' : 'A search where it was last seen does not.'
+      : last ? 'A search where it was last seen finds it.' : 'A search where it was last seen misses it too.';
+    return `<span class="verdict"></span>It drifted <b>${a.driftKm.toFixed(1)} km</b>. ${app} ${other}<small>NOAA buoy ${m.id}, ${this.span()}${m.shiftH > 2 ? `, played ${m.shiftH} hours later so that it ends at sunrise` : ''}</small>`;
   }
 
   private span(): string {
@@ -95,7 +98,13 @@ export class Page {
   private buttons(s: Status): void {
     const want = s.phase === 'opening' && s.t > SHOTS[2] + 1.2 ? 'search' : s.phase === 'end' && s.t > 5.0 ? 'end' : '';
     words.acts(want, () => want === 'search' ? [['Where it was last seen', () => this.story.search()]]
-      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], ['What is real here', () => $<HTMLDialogElement>('notes').showModal()]] : []);
+      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal()]] : []);
+  }
+
+  /** The next story, by its sea. */
+  private other(): Act {
+    const next = STAGES[(STAGES.findIndex((s) => s.key === this.meta.key) + 1) % STAGES.length];
+    return [next.title, () => { location.hash = next.key && `#/${next.key}`; }];
   }
 
   private place(s: Status): void {
@@ -128,7 +137,7 @@ export class Page {
 
   private notes(): void {
     const d = $<HTMLDialogElement>('notes');
-    d.innerHTML = notes(this.answer, { ...this.meta, shiftH: SHIFT_H });
+    d.innerHTML = notes(this.answer, this.meta);
     d.querySelector('button')!.addEventListener('click', () => d.close());
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   }

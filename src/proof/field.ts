@@ -32,7 +32,9 @@ export const LIGHTS: readonly Light[] = rows.map((r) => {
   const truth = chart(r.to);
   // Travel to where the model says first, then a widening square there, all from one tank.
   const plan = transitAdjustedTrack([0, 0], expandingSquareTrack(...chart(r.app), TANK_KM), TANK_KM);
-  return { id: r.id, basin: r.basin, start: r.start, hours: r.hours, at: polar(r.from, r.to), km: r.km, expected: r.expected, miss: r.miss, reach: [firstWithin(...truth, round), firstWithin(...truth, plan)] };
+  return { id: r.id, basin: r.basin, start: r.start, hours: r.hours, at: polar(r.from, r.to),
+    // Worked out from the positions: the stored distance is already rounded, and rounding twice can be off by 0.1.
+    km: haversineKm(r.from[0], r.from[1], r.to[0], r.to[1]), expected: r.expected, miss: r.miss, reach: [firstWithin(...truth, round), firstWithin(...truth, plan)] };
 });
 
 export const found = (s: Search, of: readonly Light[] = LIGHTS): Light[] => of.filter((l) => l.reach[s] !== null);

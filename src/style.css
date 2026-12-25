@@ -39,7 +39,7 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; -webkit-font-smoothing
 #say i { font-style: normal; white-space: nowrap; }
 #say small { display: block; margin-top: 0.7em; font-size: var(--lab); font-weight: 480; font-stretch: 100%; letter-spacing: 0; color: var(--dim); }
 /* The row for buttons takes space only when it holds one. */
-#acts { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 20px; pointer-events: auto; transition: opacity 0.35s; }
+#acts { display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 2 * var(--edge) - 3em); gap: 10px 14px; margin-top: 20px; pointer-events: auto; transition: opacity 0.35s; }
 #acts:empty { margin: 0; }
 /* Where a button is about to come, its place is kept free, so that the sentence does not jump. */
 .room #acts:empty { margin-top: 20px; height: calc(max(16px, var(--lab) * 0.92) * 2.75); }
@@ -186,6 +186,10 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 @media (max-width: 700px) {
   #corner { gap: 16px; bottom: calc(6px + env(safe-area-inset-bottom)); right: 16px; }
   #words { bottom: calc(64px + env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--edge)); }
+  #acts { max-width: 100%; gap: 8px; margin-top: 14px; }
+  #acts button { padding: 0.8em 0.85em 0.75em; }
+  #say:has(.verdict) { position: fixed; top: calc(var(--edge) + 34px); left: var(--edge); right: var(--edge); }
+  #say:has(.verdict) small { color: var(--ink); }
   #title small { max-width: 13em; }
   #photo { width: 56vw; top: 22vh; }
   .panel { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 60vh; overflow: auto; padding: 1.6em var(--edge) calc(56px + env(safe-area-inset-bottom)); font-size: 14.5px; background: linear-gradient(transparent, rgb(3 8 13 / 0.78) 8%); }
