@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -21,7 +22,7 @@ export default defineConfig(({ command }) => {
   return {
     base: '/last-seen/',
     ...(on && { cacheDir: 'node_modules/.vite-sealed' }),
-    define: { __SEALED_LOCAL__: String(on) },
+    define: { __SEALED_LOCAL__: String(on), __FILM__: String(existsSync(new URL('public/film.mp4', import.meta.url))) },
     plugins: [local(on)],
     build: { target: 'es2022', chunkSizeWarningLimit: 900 },
     // Listed up front so the dev server never reloads the page halfway through a browser test.

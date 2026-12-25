@@ -23,7 +23,7 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${server.address().port}/last-seen/`;
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=gl-egl', '--ozone-platform=headless', '--ignore-gpu-blocklist'] });
 const SIZES = [[1920, 1050], [1536, 730], [1366, 650], [390, 844]];
-const PARTS = [['film', ''], ['pacific', '#/pacific'], ['atlantic', '#/atlantic'], ['proof', '#/proof'], ['search', '#/search'], ['sealed', '#/sealed']];
+const PARTS = [['film', ''], ['pacific', '#/pacific'], ['atlantic', '#/atlantic'], ['proof', '#/proof'], ['search', '#/search'], ['sealed', '#/sealed'], ['beat', '#/beat?buoy=7810887'], ['beat-near', '#/beat?buoy=4301639']];
 let bad = 0;
 const say = (where, what) => { bad++; console.log(`PROBLEM  ${where}: ${what}`); };
 
@@ -31,7 +31,7 @@ const say = (where, what) => { bad++; console.log(`PROBLEM  ${where}: ${what}`);
 const look = () => {
   const seen = (e) => { for (let n = e; n && n !== document.body; n = n.parentElement) { const c = getComputedStyle(n); if (n.hidden || c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.05) return false; } return true; };
   const bits = [];
-  for (const [name, sel] of [['title', '#title'], ['tag', '#tag'], ['number', '#num'], ['words', '#say'], ['button', '#acts button'], ['photo', '#photo'], ['corner', '#corner button'], ['call', '#call'], ['panel', '.panel']]) {
+  for (const [name, sel] of [['title', '#title'], ['tag', '#tag'], ['number', '#num'], ['words', '#say'], ['line', '#checked'], ['button', '#acts button'], ['photo', '#photo'], ['corner', '#corner button'], ['call', '#call'], ['panel', '.panel']]) {
     for (const e of document.querySelectorAll(sel)) {
       const b = e.getBoundingClientRect();
       if (b.width < 2 || b.height < 2 || !seen(e) || !(e.innerText?.trim() || e.querySelector('img'))) continue;
@@ -52,11 +52,14 @@ const visit = async ([w, h], [name, hash]) => {
   page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('raw.githubusercontent.com') && !r.url().endsWith('favicon.ico')) say(where, `${r.status()} ${r.url()}`); });
   await page.goto(`${url}?step&quality=low${hash}`);
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes', null, { timeout: 60000 });
-  const shots = !hash || name === 'pacific' || name === 'atlantic' ? [['opening', 8.5], ['above', 18], ['end', 3], ['end', 8]] : [['rest', 0]];
+  const shots = !hash || name === 'pacific' || name === 'atlantic' ? [['opening', 8.5], ['above', 18], ['end', 3], ['end', 8]] : hash.startsWith('#/beat') ? [['look', 0], ['rest', 0]] : [['rest', 0]];
+  if (hash.startsWith('#/beat')) await page.waitForFunction(() => !!window.lastSeen.beat.round, null, { timeout: 20000 });
   if (hash === '#/sealed') await page.waitForFunction(() => /No live data|predictions, locked/.test(document.querySelector('#sealed').innerText), null, { timeout: 20000, polling: 200 }).catch(() => {});
   for (const [phase, t] of shots) {
     await page.evaluate(([phase, t]) => {
-      const { tale, proof, tool, rounds } = window.lastSeen;
+      const { tale, proof, tool, rounds, beat } = window.lastSeen;
+      if (phase === 'look') { for (let i = 0; i < 90; i++) window.frame(1 / 30, i > 85); return; }
+      if (beat.round && !beat.you) { beat.choose([14, -9]); beat.skip(); }
       if (phase === 'rest') { window.frame(0.01); proof.skip(); tool.skip(); rounds.skip(); for (let i = 0; i < 90; i++) window.frame(1 / 30, i > 85); return; }
       for (let i = 0; i < 6000 && !(tale.phase === phase && tale.t >= t); i++) { if (tale.phase === 'opening' && phase !== 'opening') tale.search(); window.frame(1 / 30, false); }
       for (let i = 0; i < 3; i++) window.frame(0.01);

@@ -14,6 +14,8 @@ import { FlatSea } from './sea.ts';
 import sats from '../data/clouds.json';
 import { Rooms, type Room } from '../story/rooms.ts';
 
+/** Whether the recorded film is there: decided when the page is built. */
+declare const __FILM__: boolean;
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** `retry`: this browser could try the live picture again. */
@@ -39,7 +41,7 @@ export async function start(why: Why, retry: boolean): Promise<void> {
 
   const again = retry ? (): void => { const to = new URL(location.href); to.searchParams.delete('plain'); location.replace(to); } : null;
   const go = (hash: string) => (): void => { location.hash = hash; };
-  const film = new FlatFilm(answer, meta, stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()], ['Another real buoy. Can you beat the app?', go('#/beat')]], again);
+  const film = new FlatFilm(answer, meta, __FILM__ && stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()], ['Another real buoy. Can you beat the app?', go('#/beat')]], again);
 
   /** The parts that are drawn on the map show the canvas; the film shows its poster. */
   const map = (on: boolean): void => { canvas.hidden = !on; };

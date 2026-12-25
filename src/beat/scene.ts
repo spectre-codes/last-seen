@@ -29,7 +29,6 @@ export class Beat extends BeatTale<World> {
     this.sight = line(0.7);
     this.water = new Lights(world.origin, world.res, Array.from({ length: this.specks.length * TAIL }, () => [0, 0] as const));
     this.marks = new Lights(world.origin, world.res, Array.from({ length: 5 }, () => [0, 0] as const));
-    this.water.u.uSize.value = 0.42;
     world.marks.add(this.water.mesh, this.marks.mesh);
     this.field = new THREE.DataTexture(new Uint16Array(N * N), N, N, THREE.RedFormat, THREE.HalfFloatType);
     this.field.minFilter = this.field.magFilter = THREE.LinearFilter;
@@ -57,10 +56,12 @@ export class Beat extends BeatTale<World> {
       for (let k = 0; k < TAIL; k++) {
         const f = k / TAIL;
         at.setXY(i * TAIL + k, s.at[0] + (s.from[0] - s.at[0]) * f, s.at[1] + (s.from[1] - s.at[1]) * f);
-        this.water.seen[i * TAIL + k] = 2.1 * p.water * s.on * (1 - f) ** 1.5;
+        this.water.seen[i * TAIL + k] = (w.aspect < 1 ? 1.1 : 2.1) * p.water * s.on * (1 - f) ** 1.5;
       }
     });
     at.needsUpdate = true;
+    // A phone shows the same sea on a tenth of the picture: smaller and fainter specks, or they run into the names.
+    this.water.u.uSize.value = w.aspect < 1 ? 0.3 : 0.42;
     this.water.push();
     const where = this.marks.mesh.geometry.getAttribute('at');
     ([you?.centre, [0, 0], r?.app.centre, r?.truth, p.aim] as (Pt | null | undefined)[]).forEach((q, i) => { if (q) where.setXY(i, ...q); });

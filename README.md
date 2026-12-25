@@ -1,6 +1,6 @@
 # Last Seen
 
-[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 60 unit tests and 44 browser tests
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 72 unit tests and 44 browser tests
 
 **Two minutes for a judge**
 
