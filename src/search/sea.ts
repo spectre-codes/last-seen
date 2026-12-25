@@ -1,5 +1,5 @@
 // Ocean and wind data for one place, straight from Open-Meteo to the visitor's browser. No key, no server of ours.
-import { prepareCase, type DriftInput, type PreparedCase, type StencilSeries } from '../model/drift.ts';
+import { prepareCase, type DriftInput, type PreparedCase, type StencilSeries, type StencilTag } from '../model/drift.ts';
 import { interpTime } from '../model/drift.ts';
 
 const STENCIL_DEG = 0.35; // as in the test on the 173 buoys
@@ -39,11 +39,16 @@ async function ask(url: string, params: Record<string, string>): Promise<Reply[]
   return Array.isArray(body) ? body : [body as Reply];
 }
 
+/** The place itself and the four points 39 km round it at which the model reads the current. */
+export function stencil(lat: number, lon: number): { tag: StencilTag; lat: number; lon: number }[] {
+  const cos = Math.max(Math.cos((lat * Math.PI) / 180), 0.25);
+  return ([['C', 0, 0], ['N', STENCIL_DEG, 0], ['S', -STENCIL_DEG, 0], ['E', 0, STENCIL_DEG], ['W', 0, -STENCIL_DEG]] as const)
+    .map(([tag, dy, dx]) => ({ tag, lat: lat + dy, lon: wrap(lon + dx / cos) }));
+}
+
 /** Hourly currents at the place and 39 km round it, wind and waves, from `from` to `to` (ms). */
 export async function fetchSea(lat: number, lon: number, from: number, to: number): Promise<SeaData> {
-  const cos = Math.max(Math.cos((lat * Math.PI) / 180), 0.25);
-  const places = ([['C', 0, 0], ['N', STENCIL_DEG, 0], ['S', -STENCIL_DEG, 0], ['E', 0, STENCIL_DEG], ['W', 0, -STENCIL_DEG]] as const)
-    .map(([tag, dy, dx]) => ({ tag, lat: +(lat + dy).toFixed(4), lon: +wrap(lon + dx / cos).toFixed(4) }));
+  const places = stencil(lat, lon).map((p) => ({ tag: p.tag, lat: +p.lat.toFixed(4), lon: +p.lon.toFixed(4) }));
   const span = { start_hour: stamp(from), end_hour: stamp(Math.ceil(to / HOUR) * HOUR), timezone: 'UTC' };
   let marine: Reply[];
   let wave: Reply[];
