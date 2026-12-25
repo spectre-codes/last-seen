@@ -12,6 +12,7 @@
 </head>
 <body>
 <canvas id="sea" tabindex="0" aria-label="The sea. In the search, drag to draw your route, or use the arrow keys."></canvas>
+<canvas id="chart" hidden tabindex="0" role="img" aria-label="Map"></canvas>
 <p id="wait">Loading the sea.</p>
 <div id="labels" aria-hidden="true"></div>
 <main id="stage">
@@ -19,15 +20,19 @@
   <p id="tag"></p>
   <p id="num" class="off"><b></b><span></span></p>
   <figure id="photo" class="off"><img alt="Two drifting buoys on a ship's deck: a white ball the size of a football, a tether, and a long sleeve of dark cloth that hangs under water."><figcaption>A buoy of this kind, on deck. Photo: NOAA AOML</figcaption></figure>
-  <section id="proof" class="off" inert aria-label="Results for all buoys"></section>
+  <section id="proof" class="panel off" inert aria-label="Results for all buoys"></section>
+  <section id="search" class="panel off" inert aria-label="Search tool"></section>
+  <section id="sealed" class="panel off" inert aria-label="Predictions made in advance"></section>
   <div id="words" aria-live="polite"><p id="say" class="off"></p><div id="acts" class="off"></div></div>
 </main>
+<p id="call" hidden></p>
 <div id="cut" aria-hidden="true"></div>
 <nav id="corner">
   <button id="skip" type="button">Skip to the answer</button>
   <button id="mute" type="button">Mute</button>
 </nav>
 <dialog id="notes" aria-labelledby="notes-title"></dialog>
+<dialog id="card" aria-label="Search card, English and Urdu"></dialog>
 <noscript><p style="color:#fff;padding:2rem">Last Seen needs JavaScript and WebGL2.</p></noscript>
 <script type="module" src="/src/main.ts"></script>
 </body>

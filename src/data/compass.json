@@ -1,0 +1,39 @@
+{
+ "buoys": 173,
+ "speedKmh": 15,
+ "tankKm": 120,
+ "still": 79,
+ "compass": 80,
+ "gps": 67,
+ "expected": 83,
+ "bands": [
+  {
+   "from": 0,
+   "to": 0.25,
+   "buoys": 23,
+   "expected": 3.3,
+   "found": 7
+  },
+  {
+   "from": 0.25,
+   "to": 0.5,
+   "buoys": 60,
+   "expected": 23.4,
+   "found": 24
+  },
+  {
+   "from": 0.5,
+   "to": 0.75,
+   "buoys": 83,
+   "expected": 50.9,
+   "found": 44
+  },
+  {
+   "from": 0.75,
+   "to": 1,
+   "buoys": 7,
+   "expected": 5.4,
+   "found": 4
+  }
+ ]
+}

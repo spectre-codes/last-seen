@@ -1,4 +1,5 @@
 // The words of the proof scene. Every number is counted from the lights in field.ts.
+import { roomLinks } from '../story/rooms.ts';
 import { words } from '../story/words.ts';
 import { LIGHTS, TANK_KM, farthest, found, table, type Light, type Row, type Search } from './field.ts';
 import { AT, type Proof } from './proof.ts';
@@ -92,8 +93,8 @@ export class ProofPage {
         <tbody><tr class="by"><th colspan="4" scope="rowgroup">How far the model expected, which is all you know before you search</th></tr>${rows('expected', expected.slice(0, 3))}</tbody>
       </table>
       <p id="one" aria-live="polite"></p>
-      <p class="fine">None of the ${all} was used to tune the model. That was done on 55 other buoys. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''} Newer days will be added here, won or lost.</p>
-      <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button><button type="button" data-go="film">Back to the film</button></p>`;
+      <p class="fine">None of the ${all} was used to tune the model. That was done on 55 other buoys. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''} Newer days, won or lost, are kept apart from these.</p>
+      <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('proof')}`;
     const pressed = (): void => {
       box.querySelectorAll<HTMLElement>('[data-search]').forEach((e) => e.setAttribute('aria-pressed', String(+e.dataset.search! === p.search)));
     };
@@ -105,7 +106,6 @@ export class ProofPage {
       if (search) { p.search = +search as Search; pressed(); }
       else if (go === 'again') { this.leave(); p.start(); pressed(); }
       else if (go === 'notes') $<HTMLDialogElement>('notes').showModal();
-      else if (go === 'film') location.hash = '';
       else if (tr?.dataset.by) {
         const by = tr.dataset.by as 'km' | 'expected';
         const on = el.getAttribute('aria-pressed') !== 'true';

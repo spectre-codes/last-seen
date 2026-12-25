@@ -1,0 +1,97 @@
+// The sealed rounds, with a made-up fixture in place of the real files: what is open is called open, what is scored is
+// counted, a changed file is noticed, and without data nothing is shown.
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+
+interface Win { frame(dt: number, draw?: boolean): void; lastSeen: { rounds: { t: number; lights: { lit: Float32Array } | null; sheet: unknown } } }
+const fx = JSON.parse(readFileSync(new URL('../fixtures/sealed-fixture.json', import.meta.url), 'utf8')) as { open: object; partial: object; file: string; scores: object };
+test.use({ timezoneId: 'UTC' });
+
+async function repo(page: Page, index: object | null, file = fx.file): Promise<void> {
+  await page.route(/raw\.githubusercontent\.com/, async (r) => {
+    const path = new URL(r.request().url()).pathname;
+    const body = path.endsWith('index.json') ? index && JSON.stringify(index) : path.includes('/rounds/') ? file : JSON.stringify(fx.scores);
+    if (!body) { await r.fulfill({ status: 404, body: 'no' }); return; }
+    await r.fulfill({ body, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' } });
+  });
+}
+async function open(page: Page, now: string): Promise<void> {
+  await page.clock.setFixedTime(new Date(now));
+  await page.routeWebSocket(/.*/, () => {});
+  await page.goto('?step&quality=low#/sealed');
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
+}
+const run = (page: Page, s: number) => page.evaluate((s) => { const w = window as unknown as Win; for (let t = 0; t < s; t += 1 / 30) w.frame(1 / 30, false); for (let i = 0; i < 4; i++) w.frame(0.01); return Array.from(w.lastSeen.rounds.lights?.lit ?? []).filter((v) => v > 0.4).length; }, s);
+const loaded = (page: Page) => page.waitForFunction(() => (window as unknown as Win).lastSeen.rounds.sheet);
+
+test('an open round: no result, no light, and a guess that stays on this device', async ({ page }) => {
+  await repo(page, fx.open);
+  await open(page, '2030-01-01T08:00:00Z');
+  await loaded(page);
+  expect(await run(page, 7)).toBe(0);
+  const box = page.locator('#sealed');
+  await expect(box).toContainText('0 of 12 answers are in.');
+  await expect(box).toContainText('The day is not over yet. There is no result to show, so we show none.');
+  await expect(box).toContainText('Was it changed later? No:');
+  await expect(page.locator('#tag')).toHaveText('Sealed: 12 predictions made in advance');
+  await expect(box.locator('table')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Lock your own guess' }).click();
+  await run(page, 0.3);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#say')).toHaveText('Buoy FIXTURE0. Tap where it will be.');
+  await page.mouse.click(800, 300);
+  await run(page, 0.3);
+  await expect(page.locator('#sealed-one')).toContainText('Your guess for buoy FIXTURE0');
+  await expect(page.locator('#sealed-one')).toContainText('The answer comes after');
+  const told = await page.locator('#sealed-one').innerText();
+  // It is there again after a reload, and after the day it is measured.
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
+  await loaded(page);
+  await run(page, 7);
+  expect((await page.locator('#sealed-one').innerText()).slice(0, 60)).toBe(told.slice(0, 60));
+  await page.unroute(/raw\.githubusercontent\.com/);
+  await repo(page, fx.partial);
+  await page.clock.setFixedTime(new Date('2030-01-02T12:00:00Z'));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
+  await loaded(page);
+  await run(page, 9);
+  await expect(page.locator('#sealed-one')).toContainText(/You were \d+\.\d km off\./);
+});
+
+test('a round with some answers: as many lights as finds, and what is open is said', async ({ page }) => {
+  await repo(page, fx.partial);
+  await open(page, '2030-01-02T12:00:00Z');
+  await loaded(page);
+  expect(await run(page, 9)).toBe(3);
+  const box = page.locator('#sealed');
+  await expect(box.locator('tbody tr').first()).toHaveText('Found33');
+  await expect(box).toContainText('5 answers so far');
+  await expect(box).toContainText('6 still open. 1 sent no position in time');
+  await expect(box.getByRole('button', { name: 'No buoy is open for a guess now' })).toBeDisabled();
+  await page.locator('#sea').focus();
+  await page.keyboard.press('ArrowRight');
+  await run(page, 0.2);
+  await expect(page.locator('#sealed-one')).toContainText('The app was 1.0 km off and found it.');
+});
+
+test('a changed file is called out', async ({ page }) => {
+  await repo(page, fx.partial, fx.file.replace('"lat_pred":10,', '"lat_pred":10.01,'));
+  await open(page, '2030-01-02T12:00:00Z');
+  await loaded(page);
+  await run(page, 9);
+  await expect(page.locator('#sealed')).toContainText('Do not trust this round.');
+});
+
+for (const [name, index] of [['cannot be loaded', null], ['has another form', { schema: 'something else' }]] as const) {
+  test(`no data is said plainly and nothing is made up: ${name}`, async ({ page }) => {
+    await repo(page, index);
+    await open(page, '2030-01-02T12:00:00Z');
+    await expect(page.locator('#sealed h2')).toHaveText('No live data');
+    expect(await run(page, 9)).toBe(0);
+    await expect(page.locator('#tag')).toHaveText('');
+    expect(await page.locator('#sealed').innerText()).not.toMatch(/\d+ (predictions|answers|of)/);
+  });
+}

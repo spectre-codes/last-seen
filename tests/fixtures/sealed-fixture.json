@@ -1,0 +1,205 @@
+{
+ "note": "fixture: made up for the tests, never shown to anybody",
+ "open": {
+  "schema": "last-seen-index/1",
+  "updated_at": "2030-01-02T05:17:00Z",
+  "rounds": [
+   {
+    "round_id": "2030-01-01T05-17Z",
+    "sealed_at": "2030-01-01T05:17:00Z",
+    "t_target_min": "2030-01-02T02:17:00Z",
+    "t_target_max": "2030-01-02T04:17:00Z",
+    "n_cases": 12,
+    "n_scored": 0,
+    "n_pending": 12,
+    "n_no_fix": 0,
+    "status": "open",
+    "seal_path": "data/rounds/2030-01-01T05-17Z.json",
+    "score_path": null,
+    "sha256": "f1cd6f3003bfd2f164b0d1cc48f172c3ab4e102369cc574791e7a3c16a2f3808",
+    "attestation_url": null,
+    "proofs": [
+     {
+      "type": "rfc3161",
+      "authority": "fixture",
+      "path": "x",
+      "time": "2030-01-01T05:17:05Z",
+      "status": "verified"
+     }
+    ]
+   }
+  ],
+  "totals": {
+   "n_scored": 0,
+   "found_a": 0,
+   "found_b": 0,
+   "median_miss_last_seen_km": null,
+   "median_miss_app_km": null
+  }
+ },
+ "partial": {
+  "schema": "last-seen-index/1",
+  "updated_at": "2030-01-02T05:17:00Z",
+  "rounds": [
+   {
+    "round_id": "2030-01-01T05-17Z",
+    "sealed_at": "2030-01-01T05:17:00Z",
+    "t_target_min": "2030-01-02T02:17:00Z",
+    "t_target_max": "2030-01-02T04:17:00Z",
+    "n_cases": 12,
+    "n_scored": 5,
+    "n_pending": 6,
+    "n_no_fix": 1,
+    "status": "partial",
+    "seal_path": "data/rounds/2030-01-01T05-17Z.json",
+    "score_path": "data/scores/2030-01-01T05-17Z.json",
+    "sha256": "f1cd6f3003bfd2f164b0d1cc48f172c3ab4e102369cc574791e7a3c16a2f3808",
+    "attestation_url": null,
+    "proofs": [
+     {
+      "type": "rfc3161",
+      "authority": "fixture",
+      "path": "x",
+      "time": "2030-01-01T05:17:05Z",
+      "status": "verified"
+     }
+    ]
+   }
+  ],
+  "totals": {
+   "n_scored": 5,
+   "found_a": 3,
+   "found_b": 3,
+   "median_miss_last_seen_km": 10,
+   "median_miss_app_km": 5
+  }
+ },
+ "file": "{\"schema\":\"last-seen-round/1\",\"round_id\":\"2030-01-01T05-17Z\",\"sealed_at\":\"2030-01-01T05:17:00Z\",\"code_commit\":\"fixture\",\"config\":{},\"cases\":[{\"case_id\":\"fixture:0\",\"platform_code\":\"FIXTURE0\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T04:17:00Z\",\"lat0\":10,\"lon0\":160,\"t_target\":\"2030-01-02T04:17:00Z\",\"lat_pred\":10,\"lon_pred\":159.85,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:1\",\"platform_code\":\"FIXTURE1\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T03:17:00Z\",\"lat0\":10,\"lon0\":161,\"t_target\":\"2030-01-02T03:17:00Z\",\"lat_pred\":10.02,\"lon_pred\":160.88,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:2\",\"platform_code\":\"FIXTURE2\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T02:17:00Z\",\"lat0\":10,\"lon0\":162,\"t_target\":\"2030-01-02T02:17:00Z\",\"lat_pred\":10.04,\"lon_pred\":161.91,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:3\",\"platform_code\":\"FIXTURE3\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T04:17:00Z\",\"lat0\":10,\"lon0\":163,\"t_target\":\"2030-01-02T04:17:00Z\",\"lat_pred\":10.06,\"lon_pred\":162.94,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:4\",\"platform_code\":\"FIXTURE4\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T03:17:00Z\",\"lat0\":10,\"lon0\":164,\"t_target\":\"2030-01-02T03:17:00Z\",\"lat_pred\":10.08,\"lon_pred\":163.97,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:5\",\"platform_code\":\"FIXTURE5\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T02:17:00Z\",\"lat0\":10,\"lon0\":165,\"t_target\":\"2030-01-02T02:17:00Z\",\"lat_pred\":10.1,\"lon_pred\":165,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:6\",\"platform_code\":\"FIXTURE6\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T04:17:00Z\",\"lat0\":10,\"lon0\":166,\"t_target\":\"2030-01-02T04:17:00Z\",\"lat_pred\":10.12,\"lon_pred\":166.03,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:7\",\"platform_code\":\"FIXTURE7\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T03:17:00Z\",\"lat0\":10,\"lon0\":167,\"t_target\":\"2030-01-02T03:17:00Z\",\"lat_pred\":10.14,\"lon_pred\":167.06,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:8\",\"platform_code\":\"FIXTURE8\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T02:17:00Z\",\"lat0\":10,\"lon0\":168,\"t_target\":\"2030-01-02T02:17:00Z\",\"lat_pred\":10.16,\"lon_pred\":168.09,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:9\",\"platform_code\":\"FIXTURE9\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T04:17:00Z\",\"lat0\":10,\"lon0\":169,\"t_target\":\"2030-01-02T04:17:00Z\",\"lat_pred\":10.18,\"lon_pred\":169.12,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:10\",\"platform_code\":\"FIXTURE10\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T03:17:00Z\",\"lat0\":10,\"lon0\":170,\"t_target\":\"2030-01-02T03:17:00Z\",\"lat_pred\":10.2,\"lon_pred\":170.15,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null},{\"case_id\":\"fixture:11\",\"platform_code\":\"FIXTURE11\",\"basin\":\"North Pacific\",\"t0\":\"2030-01-01T02:17:00Z\",\"lat0\":10,\"lon0\":171,\"t_target\":\"2030-01-02T02:17:00Z\",\"lat_pred\":10.22,\"lon_pred\":171.18,\"hours_utc\":[],\"marine_stencil\":{},\"coastal_stencil_nulls\":[],\"waves\":null}]}",
+ "scores": {
+  "schema": "last-seen-score/1",
+  "round_id": "2030-01-01T05-17Z",
+  "scored_at": "2030-01-02T05:17:00Z",
+  "cases": [
+   {
+    "case_id": "fixture:0",
+    "status": "scored",
+    "lat_true": 10,
+    "lon_true": 160,
+    "miss_last_seen_km": 4,
+    "miss_app_km": 1,
+    "found_a": true,
+    "found_b": true
+   },
+   {
+    "case_id": "fixture:1",
+    "status": "scored",
+    "lat_true": 10.03,
+    "lon_true": 161.02,
+    "miss_last_seen_km": 7,
+    "miss_app_km": 3,
+    "found_a": true,
+    "found_b": false
+   },
+   {
+    "case_id": "fixture:2",
+    "status": "scored",
+    "lat_true": 10.06,
+    "lon_true": 162.04,
+    "miss_last_seen_km": 10,
+    "miss_app_km": 5,
+    "found_a": true,
+    "found_b": true
+   },
+   {
+    "case_id": "fixture:3",
+    "status": "scored",
+    "lat_true": 10.09,
+    "lon_true": 163.06,
+    "miss_last_seen_km": 13,
+    "miss_app_km": 7,
+    "found_a": false,
+    "found_b": true
+   },
+   {
+    "case_id": "fixture:4",
+    "status": "scored",
+    "lat_true": 10.12,
+    "lon_true": 164.08,
+    "miss_last_seen_km": 16,
+    "miss_app_km": 9,
+    "found_a": false,
+    "found_b": false
+   },
+   {
+    "case_id": "fixture:5",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:6",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:7",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:8",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:9",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:10",
+    "status": "pending",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   },
+   {
+    "case_id": "fixture:11",
+    "status": "no_fix",
+    "lat_true": null,
+    "lon_true": null,
+    "miss_last_seen_km": null,
+    "miss_app_km": null,
+    "found_a": null,
+    "found_b": null
+   }
+  ]
+ }
+}
