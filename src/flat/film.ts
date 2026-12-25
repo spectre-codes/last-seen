@@ -51,7 +51,7 @@ export class FlatFilm {
     words.tag(s === 'play' ? 'Recorded from the live app' : s === 'end' ? `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift` : '');
     words.say(s === 'ask' ? 'A boat is missing. One boat. One tank of diesel. Where would you look?' : s === 'end' ? verdict(this.answer, this.meta, null, false) : '');
     words.acts(s, () => s === 'ask' ? [['Where it was last seen', () => this.play()]]
-      : s === 'end' ? [...this.more(), ...(this.recorded && !this.failed ? [['Watch the recorded film', () => this.play()] as Act] : []), ...(this.retry ? [['Try the live picture', this.retry] as Act] : [])] : []);
+      : s === 'end' ? [...this.more().slice(0, -1), ...(this.recorded && !this.failed ? [['Watch the recorded film', () => this.play()] as Act] : []), ...(this.retry ? [['Try the live picture', this.retry] as Act] : []), ...this.more().slice(-1)] : []);
     $('checked').querySelector('a')!.textContent = checked();
   }
 }

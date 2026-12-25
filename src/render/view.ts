@@ -26,3 +26,12 @@ export interface Eye {
   /** In CSS pixels, or null if it is out of sight. */
   toScreen(xKm: number, yKm: number): { x: number; y: number } | null;
 }
+/** Middle and width of a picture that holds these points beside the words (above them on a phone). */
+export function holding(aspect: number, pts: readonly Pt[], least = 24): { mid: Pt; wide: number } {
+  const upright = aspect < 1;
+  const a = Math.max(0.62, aspect);
+  const [x0, x1] = [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0]))];
+  const [y0, y1] = [Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1]))];
+  const wide = Math.max((x1 - x0) * (upright ? 1.35 : 1.3 / 0.6), (y1 - y0) * a * (upright ? 2.9 : 1.32), least);
+  return { mid: [(x0 + x1) / 2, (y0 + y1) / 2 - (upright ? (0.37 * wide) / a : 0)], wide };
+}

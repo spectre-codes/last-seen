@@ -18,6 +18,8 @@ import { SearchPage } from './search/page.ts';
 import { Tool } from './search/tool.ts';
 import { SealedPage } from './sealed/page.ts';
 import { Rounds } from './sealed/scene.ts';
+import { BeatPage } from './beat/page.ts';
+import { Beat } from './beat/scene.ts';
 import { ProofPage } from './proof/page.ts';
 import { Proof } from './proof/proof.ts';
 import { PRESSED_S } from './flat/film.ts';
@@ -102,6 +104,9 @@ const search = new SearchPage(tool);
 const rounds = new Rounds(world);
 rounds.calm = tale.calm;
 const sealed = new SealedPage(rounds);
+const beat = new Beat(world);
+beat.calm = tale.calm;
+const game = new BeatPage(beat);
 
 // ---------------------------------------------------------------- the rooms, by the address: '' is the film
 const film: Room = {
@@ -133,6 +138,18 @@ const others: Record<string, Room> = {
     skip: () => proof.skip(),
     tap(e) { if (proof.resting) proof.picked = proof.at(e.clientX, e.clientY); },
     arrow(x, y) { if (proof.resting) results.move(x + y); },
+  },
+  beat: {
+    name: 'Dark sea with moving water. Tap where you would search, or use the arrow keys and Enter.',
+    enter() { beat.show(true); game.enter(); },
+    leave() { beat.show(false); game.leave(); },
+    step: (dt, draw) => beat.step(dt, draw),
+    after() { game.update(); sound.room(beat.t, false); },
+    skip: () => beat.skip(),
+    tap(e) { game.tap(toSea(e)); },
+    over(e) { game.over(e && e.pointerType === 'mouse' ? toSea(e) : null); },
+    arrow: (x, y) => game.arrow(x, y),
+    press: () => game.press(),
   },
   sealed: {
     name: 'Dark sea with one light for each sealed prediction. Tap a light, or use the arrow keys.',
@@ -187,7 +204,9 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = toSea(e);
   if (p) tale.steer(...p);
 });
+canvas.addEventListener('pointerleave', () => rooms.now.over?.(null));
 canvas.addEventListener('pointermove', (e) => {
+  if (rooms.now !== film) { rooms.now.over?.(e); return; }
   if (!tale.drawing) return;
   for (const c of e.getCoalescedEvents?.() ?? [e]) {
     const p = toSea(c);
@@ -226,5 +245,5 @@ const tick = (now: number): void => {
 // ?step hands the clock to a script, for frame-exact screenshots and recordings.
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
-Object.assign(window, { lastSeen: { proof, tool, rounds, tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
+Object.assign(window, { lastSeen: { proof, tool, rounds, beat, game, tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
 document.documentElement.dataset.ready = 'yes';

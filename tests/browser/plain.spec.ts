@@ -44,7 +44,7 @@ test('without 3D: the proof', async ({ page }) => {
   const panel = page.locator('#proof');
   await expect(panel.locator('tbody tr').first()).toContainText('55');
   await expect(panel.locator('tbody tr').first()).toContainText('79');
-  await expect(page.locator('#rerun')).toHaveText(/173 drifts and 346 searches in [\d.]+ ms\. Found: 55 where last seen, 79 by the app\./);
+  await expect(page.locator('#rerun')).toHaveText(/^All 173 run again just now on this device, in [\d.]+ ms: 55 found where last seen, 79 by the app\.$/);
   // A light answers to a click, at the place where it is drawn.
   const p = await page.evaluate(() => { const { proof } = (window as unknown as Win).lastSeen; return proof.world.toScreen(69.1, 0) && proof.world.toScreen(0, 0)!; });
   await page.mouse.click(p!.x, p!.y);
@@ -66,5 +66,18 @@ test('without 3D: the search tool plans, and its card prints', async ({ page }) 
   await page.locator('[data-go=card]').click();
   const legs = await page.evaluate(() => (window as unknown as Win).lastSeen.tool.done[0].plan.legs.length);
   await expect(page.locator('#card article tbody tr')).toHaveCount(legs);
+  expect(problems).toEqual([]);
+});
+
+test('without 3D: a guess on a real buoy, all three searches, a score', async ({ page }) => {
+  const { problems } = await open(page, '#/beat?buoy=4301639');
+  await page.waitForFunction(() => !!(window as unknown as { lastSeen: { beat: { round: unknown } } }).lastSeen.beat.round);
+  await run(page, 2);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await run(page, 9);
+  await expect(page.locator('#say')).toContainText('It drifted 23.7 km.');
+  await expect(page.locator('#say')).toContainText(/The app\s*found after 93 km/);
+  await expect(page.locator('.score')).toHaveText('You 0, last seen 0, app 1 of 1');
   expect(problems).toEqual([]);
 });

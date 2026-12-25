@@ -82,7 +82,7 @@ export class Page {
   private buttons(s: Status): void {
     const want = s.phase === 'opening' && s.t > SHOTS[2] + 1.2 ? 'search' : s.phase === 'end' && s.t > 5.0 ? 'end' : '';
     words.acts(want, () => want === 'search' ? [['Where it was last seen', () => this.story.search()]]
-      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal()]] : []);
+      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal()], ['Another real buoy. Can you beat the app?', () => { location.hash = '#/beat'; }]] : []);
   }
 
   /** The next story, by its sea. */

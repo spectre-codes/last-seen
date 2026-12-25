@@ -1,7 +1,7 @@
 // The parts of the app, each under its own address, and the way from one to another.
 import { stageAt, type Stage } from './stages.ts';
 
-const ROOMS = [['', 'The film'], ['proof', 'All 173 buoys'], ['sealed', 'Predictions made in advance'], ['search', 'Plan a search']] as const;
+const ROOMS = [['', 'The film'], ['proof', 'All 173 buoys'], ['beat', 'Beat the app'], ['sealed', 'Predictions made in advance'], ['search', 'Plan a search']] as const;
 /** The links at the foot of each panel. */
 export const roomLinks = (here: string): string => `<nav class="rooms" aria-label="Other parts">${ROOMS.filter(([k]) => k !== here).map(([k, name]) => `<a href="#${k && `/${k}`}">${name}</a>`).join('')}</nav>`;
 
@@ -15,7 +15,11 @@ export interface Room {
   after(): void;
   skip(): void;
   tap?(e: PointerEvent): void;
+  /** The pointer moves over the picture without being pressed; null when it leaves. */
+  over?(e: PointerEvent | null): void;
   arrow?(x: number, y: number): void;
+  /** The Enter key, when no button has it. */
+  press?(): void;
 }
 
 /** Shows the room of the address, and changes it through a moment of black. */
@@ -55,6 +59,7 @@ export class Rooms {
   keys(woken: () => void): void {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest?.('form')) return;
+      if (e.key === 'Enter' && this.now.press && !(e.target as HTMLElement).closest?.('button, a')) { e.preventDefault(); woken(); this.now.press(); return; }
       const step: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
       if (!step[e.key]) return;
       e.preventDefault();

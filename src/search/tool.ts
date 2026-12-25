@@ -4,7 +4,8 @@ import { Coast } from '../render/coast.ts';
 import { Track } from '../render/marks.ts';
 import { toView } from '../render/view.ts';
 import type { World } from '../render/world.ts';
-import { N, RADIUS, ToolTale, type Scene } from './tale.ts';
+import { N } from './count.ts';
+import { RADIUS, ToolTale, type Scene } from './tale.ts';
 
 const COLD = new THREE.Vector3(0.62, 0.84, 1.0);
 

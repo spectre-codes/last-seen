@@ -117,6 +117,23 @@ export class FlatSea implements Eye {
     c.stroke();
   }
 
+  /** One speck of moving water, with a tail where it came from. */
+  streak(from: readonly [number, number], to: readonly [number, number], alpha: number): void {
+    if (alpha <= 0.02) return;
+    const { c } = this;
+    const [a, b] = [this.at(from), this.at(to)];
+    const g = c.createLinearGradient(...a, ...b);
+    g.addColorStop(0, `rgb(${COLD} / 0)`);
+    g.addColorStop(1, `rgb(${COLD} / ${alpha})`);
+    c.strokeStyle = g;
+    c.lineWidth = 1.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(...a);
+    c.lineTo(...b);
+    c.stroke();
+  }
+
   /** A small cold light. */
   cold(p: readonly [number, number], alpha: number, r = 2.2): void {
     if (alpha <= 0.01) return;

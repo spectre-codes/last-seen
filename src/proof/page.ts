@@ -97,7 +97,7 @@ export class ProofPage {
       </table>
       <p id="one" aria-live="polite"></p>
       <p id="rerun" class="fine">Running all ${all} again on this device.</p>
-      <p class="fine">None of the ${all} was used to tune the model. That was done on 55 other buoys. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''} Newer days, won or lost, are kept apart from these.</p>
+      <p class="fine">The model was tuned on 55 other buoys, never on these. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''}</p>
       <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('proof')}`;
     this.rerun();
     const pressed = (): void => {
@@ -124,7 +124,7 @@ export class ProofPage {
 
   /** Counts again from the ocean currents, in a worker, and says what came out and how long it took. */
   private rerun(): void {
-    const say = (r: Rerun | null): void => { $('rerun').textContent = r ? `Run again just now on this device, from the ocean current data: ${r.n} drifts and ${2 * r.n} searches in ${r.ms < 10 ? r.ms.toFixed(1) : r.ms.toFixed(0)} ms. Found: ${r.seen} where last seen, ${r.app} by the app.` : 'Running them again did not work on this device.'; };
+    const say = (r: Rerun | null): void => { $('rerun').textContent = r ? `All ${r.n} run again just now on this device, in ${r.ms < 10 ? r.ms.toFixed(1) : r.ms.toFixed(0)} ms: ${r.seen} found where last seen, ${r.app} by the app.` : 'Running them again did not work on this device.'; };
     try {
       const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e: MessageEvent<Rerun | null>) => { say(e.data); w.terminate(); };

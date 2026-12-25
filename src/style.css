@@ -45,6 +45,11 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; -webkit-font-smoothing
 #say b { font-weight: inherit; color: var(--lost); white-space: nowrap; }
 #say i { font-style: normal; white-space: nowrap; }
 #say small { display: block; margin-top: 0.7em; font-size: var(--lab); font-weight: 480; font-stretch: 100%; letter-spacing: 0; color: var(--dim); }
+/* The words of the game stand on moving water: a soft shade keeps the specks behind them. */
+[data-room=beat] #words::before { content: ''; position: absolute; z-index: -1; inset: -1.6em -3em -3em calc(-1 * var(--edge)); background: radial-gradient(farthest-side at 30% 60%, rgb(5 14 21 / 0.86), rgb(5 14 21 / 0.7) 55%, transparent); }
+/* Three searches, three lines of the same size and light, whoever wins. */
+#say .three { display: grid; grid-template-columns: max-content auto; gap: 0.16em 0.9em; margin-top: 0.5em; font-size: 0.62em; font-weight: 540; letter-spacing: 0; line-height: 1.2; }
+#say .score { font-weight: 620; color: var(--ink); }
 /* The row for buttons takes space only when it holds one. */
 #acts { display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 2 * var(--edge) - 3em); gap: 10px 14px; margin-top: 20px; pointer-events: auto; transition: opacity 0.35s; }
 #acts:empty { margin: 0; }
@@ -207,6 +212,9 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
   #acts button { padding: 0.8em 0.85em 0.75em; }
   #say:has(.verdict) { position: fixed; top: calc(var(--edge) + 34px); left: var(--edge); right: var(--edge); }
   #say:has(.verdict) small { color: var(--ink); }
+  [data-room=beat] #say:has(.verdict) { top: calc(var(--edge) + 64px); }
+  [data-room=beat] #words:has(.verdict)::before { display: none; }
+  [data-room=beat] #say .three { font-size: 0.68em; }
   #title small { max-width: 13em; }
   #photo { width: 56vw; top: 22vh; }
   .panel { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 60vh; overflow: auto; padding: 1.6em var(--edge) calc(56px + env(safe-area-inset-bottom)); font-size: 14.5px; background: linear-gradient(transparent, rgb(3 8 13 / 0.78) 8%); }

@@ -3,8 +3,11 @@
 import type { Frame } from '../render/view.ts';
 import { LIGHTS } from '../proof/field.ts';
 import { ProofTale } from '../proof/tale.ts';
-import { N, ToolTale, type Scene } from '../search/tale.ts';
+import { N } from '../search/count.ts';
+import { ToolTale, type Scene } from '../search/tale.ts';
 import { RoundsTale } from '../sealed/tale.ts';
+import { BeatTale, type Picture } from '../beat/tale.ts';
+import { ring } from '../beat/ring.ts';
 import type { Pt } from '../model/track.ts';
 import type { FlatSea } from './sea.ts';
 
@@ -36,5 +39,26 @@ export class FlatTool extends ToolTale<FlatSea> {
     w.line(ways.pattern, s.pattern, 0.95, 2.2);
     w.cold([0, 0], 0.8);
     if (s.boatOn) w.cold(s.boat, 1, 3.4);
+  }
+}
+
+export class FlatBeat extends BeatTale<FlatSea> {
+  show(): void {}
+  protected paint(p: Picture): void {
+    const { world: w, round: r, you } = this;
+    w.look(p.frame);
+    if (p.glow > 0) w.glow(this.count, N, this.counted, 0.8 * p.glow);
+    for (const s of this.specks) w.streak(s.from, s.at, 0.62 * p.water * s.on);
+    if (you) {
+      w.line(r!.seen.track, p.share[1], 0.5, 1.6);
+      w.line(r!.app.track, p.share[2], 0.5, 1.6);
+      w.line(you.track, p.share[0], 0.95, 2.6);
+      w.line(ring(r!.truth), p.truth, 0.7, 1.3);
+      w.cold(you.centre, 0.9, 3);
+      w.cold(r!.app.centre, 0.9 * p.share[2], 3);
+      w.warm(r!.truth, 1.4 * p.truth, 17);
+    }
+    w.cold([0, 0], 1, 4.6);
+    if (p.aim) w.cold(p.aim, 1, 4.6);
   }
 }

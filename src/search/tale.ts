@@ -2,15 +2,14 @@
 // This is what happens and when. How it is drawn is in tool.ts (live) and ../flat/scenes.ts (without WebGL).
 import type { Pt } from '../model/track.ts';
 import { latlonToXyKm } from '../model/geo.ts';
-import type { Eye, Frame } from '../render/view.ts';
+import { holding, type Eye, type Frame } from '../render/view.ts';
+import { N, countRuns } from './count.ts';
 import { clamp, lerp, smooth } from '../story/curves.ts';
 import { crossesLand, landNear, readLand, type Ring } from './land.ts';
 import { runsFor, nothingThere, plan, type Ask, type Plan } from './plan.ts';
 import type { Runs } from './drifting.ts';
 import type { Sea } from './sea.ts';
 
-/** Cells to a side of the grid on which the runs are counted. */
-export const N = 144;
 /** Seconds: the drift, the way out, the pattern, the way home, then rest. */
 export const DRIFT_S = 4.2;
 const OUT_S = 2.4;
@@ -92,22 +91,7 @@ export abstract class ToolTale<E extends Eye = Eye> {
     const { hit } = this.now!.plan;
     const { mean, std } = r.spread(h);
     const half = Math.max(2, 4.4 * Math.max(...std));
-    let a = new Float32Array(N * N);
-    for (let i = 0; i < r.n; i++) {
-      const [x, y] = r.place(i, h);
-      const [cx, cy] = [((x - mean[0]) / half * 0.5 + 0.5) * N - 0.5, ((y - mean[1]) / half * 0.5 + 0.5) * N - 0.5];
-      const [ix, iy] = [Math.round(cx), Math.round(cy)];
-      if (ix >= 0 && iy >= 0 && ix < N && iy < N) a[iy * N + ix] += r.weight[i] * (hit[i] <= h ? 0.2 : 1);
-    }
-    const k = Array.from({ length: 13 }, (_, i) => Math.exp(-0.5 * ((i - 6) / 2.4) ** 2));
-    for (const step of [1, N]) {
-      const b = new Float32Array(N * N);
-      for (let i = 0; i < b.length; i++) { let s = 0; for (let j = -6; j <= 6; j++) s += (a[i + j * step] ?? 0) * k[j + 6]; b[i] = s; }
-      a = b;
-    }
-    let top = 0;
-    for (const v of a) if (v > top) top = v;
-    for (let i = 0; i < a.length; i++) this.count[i] = a[i] / top;
+    countRuns(this.count, r.n, (i) => r.place(i, h), (i) => r.weight[i] * (hit[i] <= h ? 0.2 : 1), { x: mean[0], y: mean[1], half });
     Object.assign(this.counted, { x: mean[0], y: mean[1], half });
     this.recounted();
   }
@@ -132,8 +116,8 @@ export abstract class ToolTale<E extends Eye = Eye> {
     const { mean } = this.runs!.spread(p.endH);
     const way = p.boat.map(([, x, y]): Pt => [x, y]);
     const round: Pt[] = [[mean[0] - reach, mean[1] - reach], [mean[0] + reach, mean[1] + reach]];
-    const far = this.frame([[0, 0], this.harbour(), ...way, ...round]);
-    const near = this.frame([...way.slice(p.boat.findIndex((b) => b[0] >= p.arriveH - 1e-6)), ...round]);
+    const far = holding(this.world.aspect, [[0, 0], this.harbour(), ...way, ...round]);
+    const near = holding(this.world.aspect, [...way.slice(p.boat.findIndex((b) => b[0] >= p.arriveH - 1e-6)), ...round]);
     const s1 = this.calm ? 1 : smooth(DRIFT_S + 0.5, DRIFT_S + OUT_S + 1.4, this.t);
     const wide = Math.exp(lerp(Math.log(far.wide), Math.log(near.wide), s1));
     // The point that stays put while the picture closes in lies on the line between the two middles.
@@ -148,17 +132,6 @@ export abstract class ToolTale<E extends Eye = Eye> {
       out: this.t < DRIFT_S ? 0 : part(p.leaveH, p.arriveH), pattern: part(p.arriveH, p.endH), home: part(p.endH, p.homeH),
       boat, boatOn: !this.resting, glow: smooth(0, 1.2, this.t),
     });
-  }
-
-  /** Middle and width of a picture that holds these points beside the words (below them on a phone). */
-  private frame(pts: readonly Pt[]): { mid: Pt; wide: number } {
-    const { aspect } = this.world;
-    const upright = aspect < 1;
-    const a = Math.max(0.62, aspect);
-    const [x0, x1] = [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0]))];
-    const [y0, y1] = [Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1]))];
-    const wide = Math.max((x1 - x0) * (upright ? 1.35 : 1.3 / 0.6), (y1 - y0) * a * (upright ? 2.9 : 1.32), 24);
-    return { mid: [(x0 + x1) / 2, (y0 + y1) / 2 - (upright ? (0.37 * wide) / a : 0)], wide };
   }
 
   private between(h: number): Pt {

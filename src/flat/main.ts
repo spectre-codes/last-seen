@@ -1,6 +1,7 @@
 // The whole app for a browser without WebGL, or with a graphics card that gave up: the poster, the recorded film, and every
 // other part as plain words and 2D maps. The model, the searches and the numbers are the same code as in the live version.
 import type { Why } from '../start.ts';
+import { BeatPage } from '../beat/page.ts';
 import { ProofPage } from '../proof/page.ts';
 import { SearchPage } from '../search/page.ts';
 import { SealedPage } from '../sealed/page.ts';
@@ -8,7 +9,7 @@ import { solve } from '../story/answer.ts';
 import { notes } from '../story/notes.ts';
 import { STAGES, stageAt } from '../story/stages.ts';
 import { FlatFilm } from './film.ts';
-import { FlatProof, FlatRounds, FlatTool } from './scenes.ts';
+import { FlatBeat, FlatProof, FlatRounds, FlatTool } from './scenes.ts';
 import { FlatSea } from './sea.ts';
 import sats from '../data/clouds.json';
 import { Rooms, type Room } from '../story/rooms.ts';
@@ -25,8 +26,9 @@ export async function start(why: Why, retry: boolean): Promise<void> {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = $<HTMLCanvasElement>('sea');
   const sea = new FlatSea(canvas);
-  const [proof, tool, rounds] = [new FlatProof(sea), new FlatTool(sea, land), new FlatRounds(sea)];
-  proof.calm = tool.calm = rounds.calm = calm;
+  const [proof, tool, rounds, beat] = [new FlatProof(sea), new FlatTool(sea, land), new FlatRounds(sea), new FlatBeat(sea)];
+  proof.calm = tool.calm = rounds.calm = beat.calm = calm;
+  const game = new BeatPage(beat);
   const [results, search, sealed] = [new ProofPage(proof), new SearchPage(tool), new SealedPage(rounds)];
 
   const dialog = $<HTMLDialogElement>('notes');
@@ -37,7 +39,7 @@ export async function start(why: Why, retry: boolean): Promise<void> {
 
   const again = retry ? (): void => { const to = new URL(location.href); to.searchParams.delete('plain'); location.replace(to); } : null;
   const go = (hash: string) => (): void => { location.hash = hash; };
-  const film = new FlatFilm(answer, meta, stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()]], again);
+  const film = new FlatFilm(answer, meta, stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()], ['Another real buoy. Can you beat the app?', go('#/beat')]], again);
 
   /** The parts that are drawn on the map show the canvas; the film shows its poster. */
   const map = (on: boolean): void => { canvas.hidden = !on; };
@@ -53,6 +55,14 @@ export async function start(why: Why, retry: boolean): Promise<void> {
       step: (dt, draw) => proof.step(dt, draw), after: () => results.update(), skip: () => proof.skip(),
       tap(e) { if (proof.resting) proof.picked = proof.at(e.clientX, e.clientY); },
       arrow(x, y) { if (proof.resting) results.move(x + y); },
+    },
+    beat: {
+      name: 'Map with moving water. Tap where you would search, or use the arrow keys and Enter.',
+      enter: () => game.enter(), leave: () => game.leave(),
+      step: (dt, draw) => beat.step(dt, draw), after: () => game.update(), skip: () => beat.skip(),
+      tap(e) { game.tap(sea.pick(e.clientX, e.clientY)); },
+      over(e) { game.over(e && e.pointerType === 'mouse' ? sea.pick(e.clientX, e.clientY) : null); },
+      arrow: (x, y) => game.arrow(x, y), press: () => game.press(),
     },
     sealed: {
       name: 'Map with one light for each sealed prediction. Tap a light, or use the arrow keys.',
@@ -70,6 +80,8 @@ export async function start(why: Why, retry: boolean): Promise<void> {
 
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('pointerdown', (e) => rooms.now.tap?.(e));
+  canvas.addEventListener('pointermove', (e) => rooms.now.over?.(e));
+  canvas.addEventListener('pointerleave', () => rooms.now.over?.(null));
   rooms.keys(() => {});
   $('skip').addEventListener('click', () => rooms.now.skip());
 
@@ -78,6 +90,6 @@ export async function start(why: Why, retry: boolean): Promise<void> {
   const tick = (now: number): void => { frame(Math.min(0.1, Math.max(0, now - last) / 1000)); last = now; requestAnimationFrame(tick); };
   if (new URLSearchParams(location.search).has('step')) Object.assign(window, { frame }); else requestAnimationFrame(tick);
   frame(0);
-  Object.assign(window, { lastSeen: { proof, tool, rounds, film, answer, why } });
+  Object.assign(window, { lastSeen: { proof, tool, rounds, beat, game, film, answer, why } });
   document.documentElement.dataset.ready = 'yes';
 }

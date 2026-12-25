@@ -125,7 +125,7 @@ test('the film: the real distance is not shown before the end, one tag always is
   expect(seen.at(-1)!.phase).toBe('end');
   expect(seen[first].phase).toBe('dive');
   expect(seen.some((s) => s.phase === 'above' && s.text.includes(`The model says ${c.legKm.toFixed(0)} km.`))).toBe(true);
-  for (const s of seen) expect(s.tag).toMatch(/^(Real|Model|Story): /);
+  for (const s of seen) expect(s.tag).toMatch(/^(Real data|Model|Calculated|Drawn): /);
   expect(flat).toEqual([]);
   expect(problems).toEqual([]);
 });
