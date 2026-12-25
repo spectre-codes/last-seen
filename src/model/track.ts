@@ -84,6 +84,29 @@ export function closestApproach(px: number, py: number, track: readonly Pt[]): C
   return { dist: Math.sqrt(best), along };
 }
 
+/** How far along the track a point first comes within `r` km, or null if it never does. */
+export function firstWithin(px: number, py: number, track: readonly Pt[], r: number = SIGHT_KM): number | null {
+  let run = 0;
+  for (let i = 0; i < track.length - 1; i++) {
+    const [ax, ay] = track[i];
+    const dx = track[i + 1][0] - ax;
+    const dy = track[i + 1][1] - ay;
+    const L = Math.hypot(dx, dy);
+    const [ox, oy] = [px - ax, py - ay];
+    if (Math.hypot(ox, oy) <= r) return run;
+    if (L > 1e-12) {
+      const mid = (ox * dx + oy * dy) / L;            // along this leg, where the point is abeam
+      const off2 = ox * ox + oy * oy - mid * mid;
+      if (off2 <= r * r) {
+        const s = mid - Math.sqrt(r * r - off2);
+        if (s >= 0 && s <= L) return run + s;
+      }
+    }
+    run += L;
+  }
+  return null;
+}
+
 export function minDistPointsToPolyline(points: readonly Pt[], track: readonly Pt[]): number[] {
   return points.map(([x, y]) => closestApproach(x, y, track).dist);
 }

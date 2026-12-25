@@ -30,6 +30,7 @@ const LIGHTING = /* glsl */ `
 ${ATMO_GLSL}${SUNLIGHT_GLSL}${HEMI_GLSL}
 uniform vec3 uSun, uEye, uLampAt; uniform sampler2D uEnv; uniform float uLamp;
 uniform highp sampler2DShadow uShadow;
+const vec3 LAMP = vec3(1.0, 0.74, 0.42);
 float sunSeen(vec4 s) {
   vec3 p = s.xyz / s.w * 0.5 + 0.5;
   if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) return 1.0;
@@ -83,7 +84,10 @@ void main() {
   } else if (mat == 4) { base = vec3(0.34, 0.32, 0.26) * (0.65 + 0.7 * w.r); rough = 0.9; height = w.r * 0.4; }
   else if (mat == 5) { base = mix(vec3(0.16, 0.165, 0.17), vec3(0.055, 0.043, 0.036), smoothstep(0.42, 0.62, w2.b)); rough = mix(0.42, 0.85, smoothstep(0.42, 0.62, w2.b)); metal = 0.6; height = w2.b * 0.4; }
   else if (mat == 6) { base = vec3(0.012); rough = 0.5; height = 0.0; }
-  else if (mat == 8) { o = vec4(vec3(0.8, 0.92, 1.0) * (0.02 + uLamp * 9.0), 1.0); return; }
+  else if (mat == 8) {   // the glass of the lamp: bright in the middle, falling off to its edge
+    float face = pow(abs(dot(normalize(vN), normalize(uEye - vW))), 1.5);
+    o = vec4(LAMP * (0.02 + uLamp * (0.6 + 3.4 * face)), 1.0); return;
+  }
 
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) N = -N;
@@ -116,13 +120,13 @@ void main() {
   vec3 amb = skyFrom(N, 5.0) * mix(0.62, 1.0, 0.5 + 0.5 * N.y);
   // One bounce off sunlit boards keeps the inside of the hull from going black.
   float inside = step(vL.y, 1.0) * (1.0 - ao);
-  col += dif * (amb * pow(ao, 1.35) + E * 0.085 * inside * (0.5 + 0.5 * dot(N, vec3(uSun.x, 0.0, uSun.z))));
+  col += dif * (amb * pow(ao, mix(0.85, 1.35, smoothstep(-0.03, 0.05, uSun.y))) + E * 0.085 * inside * (0.5 + 0.5 * dot(N, vec3(uSun.x, 0.0, uSun.z))));
   vec3 Fr = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   col += Fr * skyFrom(reflect(-V, N), rough * 6.0) * ao * smoothstep(0.0, 0.5, ao);
-  // The small white stern light.
-  vec3 l = uLampAt - vW; float d2 = dot(l, l) + 0.02; l /= sqrt(d2);
+  // The small stern lamp.
+  vec3 l = uLampAt - vW; float d2 = dot(l, l); l /= sqrt(d2 + 1e-3); d2 += 2.2;
   float ln = max(dot(N, l), 0.0);
-  col += vec3(0.8, 0.92, 1.0) * uLamp * ln / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
+  col += LAMP * uLamp * 9.0 * (0.25 + 0.75 * ln) / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
   o = vec4(col, 1.0);
 }`;
 
@@ -162,7 +166,7 @@ void main() {
   col += rim * float(!top) * skyFrom(vec3(0.0, 1.0, 0.0), 4.0) * 0.25;
   float f = 0.035 + 0.965 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   if (top) col = mix(col, skyFrom(reflect(-V, N), 1.0), f) + E * 0.6 * pow(max(dot(reflect(-V, N), uSun), 0.0), 400.0);
-  vec3 l = uLampAt - vW; col += vec3(0.8, 0.92, 1.0) * uLamp / (dot(l, l) + 0.1) * 0.05 * T;
+  vec3 l = uLampAt - vW; col += LAMP * uLamp / (dot(l, l) + 0.1) * 0.05 * T;
   o = vec4(col, 1.0);
 }`;
 
@@ -180,7 +184,7 @@ void main() {
   vec3 H = normalize(V + uSun);
   float spec = ggx(max(dot(N, H), 0.0), 0.05) * 0.25;
   vec3 lampV = uLampAt - vW; float d2 = dot(lampV, lampV) + 0.05;
-  vec3 lamp = vec3(0.8, 0.92, 1.0) * uLamp / d2;
+  vec3 lamp = LAMP * uLamp / d2;
   if (vM > 0.5) {   // cap
     vec3 base = vec3(0.02, 0.035, 0.04);
     o = vec4(base * (E * max(dot(N, uSun), 0.0) / PI + skyFrom(N, 5.0) + lamp * 0.2) + E * f * spec + f * skyFrom(reflect(-V, N), 2.5), 1.0);
@@ -206,6 +210,10 @@ export class Boat {
   x = 0;
   y = 0;
   heading = 0;
+  /** Pixels one metre covers at a distance of one metre. */
+  readonly haloPx = uni(1000);
+  /** The lamp is never drawn smaller than this many pixels, so the boat can be followed from far off. */
+  readonly haloLeast = uni(18);
   readonly pose: Pose = { heave: 0, pitch: 0, roll: 0 };
   private readonly vel: Pose = { heave: 0, pitch: 0, roll: 0 };
   private readonly slosh = new THREE.Vector3(0, 1, 0);
@@ -257,6 +265,15 @@ export class Boat {
       m.frustumCulled = false;
       this.group.add(m);
     }
+    // The air round the lamp: a soft glow, so it never looks like a cut-out shape.
+    const halo = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(meta.light), 3)), new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: { uLamp: this.u.uLamp, uPx: this.haloPx, uLeast: this.haloLeast }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'uniform float uPx, uLeast; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(uPx * 0.9 / gl_Position.w, uLeast, 420.0); }',
+      fragmentShader: 'precision highp float; uniform float uLamp; layout(location = 0) out vec4 o; void main() { float d = length(gl_PointCoord * 2.0 - 1.0); o = vec4(vec3(1.0, 0.70, 0.38) * uLamp * (0.55 * exp(-d * d * 26.0) + 0.10 * exp(-d * 5.0)) * smoothstep(1.0, 0.6, d), 1.0); }',
+    }));
+    halo.renderOrder = 9;
+    halo.frustumCulled = false;
+    this.group.add(halo);
     this.group.matrixAutoUpdate = false;
     this.shadowGroup.matrixAutoUpdate = false;
     const depthOnly = new THREE.ShaderMaterial({

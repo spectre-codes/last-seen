@@ -36,6 +36,16 @@ export function heavens(date: Date, lat: number, lon: number): Heavens {
   };
 }
 
+/**
+ * Light from the Moon as a share of sunlight, from how much of its disc is lit (0..1).
+ * A crescent is far dimmer than its area suggests: 14% lit gives about 1% of a full Moon, which is itself
+ * 1/400,000 of the Sun. Brightness law: Allen, Astrophysical Quantities, from the angle Sun-Moon-Earth.
+ */
+export function moonlight(lit: number): number {
+  const angle = (Math.acos(Math.min(1, Math.max(-1, 2 * lit - 1))) * 180) / Math.PI;
+  return 10 ** (-0.4 * (0.026 * angle + 4e-9 * angle ** 4)) / 400_000;
+}
+
 /** The moment on that evening when the Sun stands at `alt` degrees on its way down. */
 export function whenSunAt(alt: number, near: Date, lat: number, lon: number): Date {
   const obs = new A.Observer(lat, lon, 0);

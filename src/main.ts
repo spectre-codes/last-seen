@@ -1,16 +1,19 @@
 import './style.css';
 import { TextureLoader, Vector3 } from 'three';
 import story from './data/story-5501724.json';
-import { simulateCloud } from './gpu/cloudSim.ts';
+import { readCloudLayer, simulateCloud } from './gpu/cloudSim.ts';
+import { densestRegion } from './model/region.ts';
+import { TANK_KM } from './model/track.ts';
 import { Boat } from './render/boat.ts';
-import { Beacon, Particles, Strips, Track } from './render/marks.ts';
+import { Beacon, FewRuns, Particles, Strips, Track } from './render/marks.ts';
 import { QUALITY, World } from './render/world.ts';
 import { solve } from './story/answer.ts';
 import { Governor } from './story/governor.ts';
 import { AMBER, Evening } from './story/light.ts';
 import { Page } from './story/page.ts';
 import { Sound } from './story/sound.ts';
-import { Story, type Shot } from './story/story.ts';
+import { Reveal, type Telling } from './story/reveal.ts';
+import { Story } from './story/story.ts';
 
 const { case: buoy, sea } = story;
 const base = import.meta.env.BASE_URL;
@@ -37,20 +40,26 @@ world.addBoat(boat);
 world.setStars(stars);
 
 const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225);
+/** The smallest area holding half of the runs, worked out from their final positions. */
+const region = densestRegion(readCloudLayer(world.renderer, cloud, cloud.steps));
+const reveal = new Reveal(answer, (q.get('telling') as Telling | null) ?? 'clock', TANK_KM);
+const SEAGREEN = new Vector3(0.62, 1.0, 0.86);
 const line = (c: Vector3, order?: number): Track => new Track(world.origin, world.res, c, order);
 const parts = {
   world, boat, answer, evening: new Evening(world, sea.time, buoy.lat0, buoy.lon0),
   judge: line(new Vector3(0.80, 0.92, 1.0)), planned: line(new Vector3(0.55, 0.68, 0.76), 11),
-  app: line(new Vector3(0.92, 1.0, 1.0), 13), real: line(AMBER, 14), straight: line(AMBER, 14),
-  particles: new Particles(cloud, world.origin), strips: null as unknown as Strips,
-  boatLight: new Beacon(world.origin, new Vector3(0.9, 0.97, 1.0)), lastSeen: new Beacon(world.origin, AMBER), buoy: new Beacon(world.origin, AMBER),
+  app: line(new Vector3(0.92, 1.0, 1.0), 13), real: line(AMBER, 14),
+  lead: line(SEAGREEN, 12), half: line(new Vector3(0.70, 1.0, 0.92), 12), few: new FewRuns(cloud, reveal.few, world.origin, world.res, SEAGREEN), reveal,
+  particles: new Particles(cloud, world.origin, world.cloudMap), strips: null as unknown as Strips,
+  boatLight: new Beacon(world.origin, new Vector3(1.0, 0.84, 0.60)), lastSeen: new Beacon(world.origin, AMBER), buoy: new Beacon(world.origin, AMBER),
+  leadLight: new Beacon(world.origin, SEAGREEN), appLight: new Beacon(world.origin, new Vector3(0.95, 1.0, 1.0)),
 };
+parts.half.set(region.outline);
 parts.strips = new Strips([parts.judge, parts.app]);
 world.seaU.uChart.value = parts.strips.rt.texture;
-world.marks.add(parts.particles.group, ...[parts.judge, parts.planned, parts.app, parts.real, parts.straight, parts.boatLight, parts.lastSeen, parts.buoy].map((m) => m.mesh));
+world.marks.add(parts.few.group, ...[parts.particles, parts.judge, parts.planned, parts.app, parts.real, parts.lead, parts.half, parts.boatLight, parts.lastSeen, parts.buoy, parts.leadLight, parts.appLight].map((m) => m.mesh));
 
 const tale = new Story(parts);
-tale.shot = (q.get('shot') as Shot | null) ?? 'final';
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea });
 const sound = new Sound();
@@ -136,5 +145,5 @@ const tick = (now: number): void => {
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
 world.clouds.uniforms.uCloudAmount.value.set(0.55, 0.9, 1, 1);
-Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, QUALITY } });
+Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, region, reveal, QUALITY } });
 document.documentElement.dataset.ready = 'yes';

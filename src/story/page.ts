@@ -2,7 +2,7 @@
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
 import type { Answer } from './answer.ts';
-import { CUE, type Status, type Story } from './story.ts';
+import type { Status, Story } from './story.ts';
 
 interface Meta { id: string; basin: string; start: string; end: string; sea: { wave_height: number; time: string } }
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -11,7 +11,7 @@ const km = (n: number): string => `${n.toFixed(1)} km`;
 export class Page {
   private readonly say = $<HTMLParagraphElement>('say');
   private readonly acts = $('acts');
-  private readonly labels = new Map<string, HTMLElement>();
+  private readonly labels = new Map<string, { e: HTMLElement; side: number; on: boolean }>();
   private shown = '';
   private actsShown = '';
   private swap = 0;
@@ -30,10 +30,10 @@ export class Page {
         this.say.innerHTML = text;
         this.say.classList.toggle('small', small);
         if (text) this.say.classList.remove('off');
-      }, this.say.innerHTML ? 380 : 0);
+      }, this.say.innerHTML ? 380 : 50); // one frame at least, so the first words fade in too
     }
     this.buttons(s);
-    $('skip').hidden = s.phase === 'climb' || s.phase === 'end';
+    $('skip').hidden = s.phase === 'end';
     $('sea').classList.toggle('draw', s.phase === 'plan');
     this.place(s);
   }
@@ -49,7 +49,7 @@ export class Page {
       if (s.plannedKm < 0.5) return ['Drag across the water. The boat follows your line until the diesel runs out.', true];
       return [`${Math.max(0, TANK_KM - s.plannedKm).toFixed(0)} km of diesel left to use. Keep drawing.`, true];
     }
-    if ((s.phase === 'climb' && s.t > CUE.text) || s.phase === 'end') return [this.verdict(s), false];
+    if (s.beat) return s.beat.result ? [this.verdict(s), false] : [s.beat.caption, false];
     return ['', false];
   }
 
@@ -87,36 +87,41 @@ export class Page {
   private place(s: Status): void {
     const { answer: a, story } = this;
     const after = s.phase === 'climb' || s.phase === 'end';
-    const put = (id: string, text: string, at: Pt, on: boolean, cls = '', dx = 16, dy = -9): void => {
-      let e = this.labels.get(id);
-      if (!e) {
-        e = document.createElement('div');
+    // side 1 puts the words right of the point, -1 left of it. Near the edge of the page they slide across, never jump.
+    const put = (id: string, text: string, at: Pt, on: boolean, cls = '', dx = 16, dy = -9, side: 1 | -1 = 1): void => {
+      let l = this.labels.get(id);
+      if (!l) {
+        const e = document.createElement('div');
         e.className = `label ${cls}`;
         e.style.opacity = '0';
         $('labels').append(e);
-        this.labels.set(id, e);
+        this.labels.set(id, l = { e, side, on: false });
       }
+      const { e } = l;
       const p = on ? this.world.toScreen(...at) : null;
       e.style.opacity = p ? '1' : '0';
-      if (!p) return;
+      if (!p) { l.on = false; return; }
       if (e.textContent !== text) e.textContent = text;
       const w = e.offsetWidth;
-      const x = p.x + dx + w > innerWidth - 8 ? p.x - dx - w : p.x + dx;
+      const room = side > 0 ? innerWidth - 8 - (p.x + dx + w) : p.x - dx - w - 8;
+      const want = room < (l.on && l.side * side < 0 ? 40 : 0) ? -side : side;
+      l.side = l.on ? l.side + (want - l.side) * Math.min(1, s.dt * 5) : want;
+      l.on = true;
+      const x = p.x + l.side * dx - w * (0.5 - 0.5 * l.side);
       e.style.transform = `translate(${x.toFixed(1)}px, ${(p.y + dy).toFixed(1)}px)`;
     };
-    const planning = s.phase === 'plan' || (s.phase === 'run' && s.alt > 9000);
-    put('seen', 'Last seen', [0, 0], (planning && s.fuelKm > TANK_KM - 0.5) || (after && s.alt > 2500 && s.hour < 24), '', 18);
+    const b = s.beat;
+    const planning = s.phase === 'plan' || (s.phase === 'run' && s.alt > 60);
+    put('seen', 'Last seen', [0, 0], (planning && s.fuelKm > TANK_KM - 0.5) || (after && s.alt > 2500 && b!.app === 'waiting'), '', 10, after ? -34 : -9);
+    const rising = s.phase === 'rise' || s.phase === 'climb';
+    put('boat', 'Your boat', [story.boatAt.x, story.boatAt.y], rising && s.alt > 24 && s.alt < 7000, '', 22);
     put('fuel', `${s.fuelKm.toFixed(0)} km of diesel`, [story.boatAt.x, story.boatAt.y], planning && s.fuelKm < TANK_KM - 0.5, 'big', 20);
-    const k = (s.hour / 24) * (a.drift.length - 1);
-    const i = Math.min(a.drift.length - 2, Math.floor(k));
-    const f = k - i;
-    const lead: Pt = [a.drift[i][0] + f * (a.drift[i + 1][0] - a.drift[i][0]), a.drift[i][1] + f * (a.drift[i + 1][1] - a.drift[i][1])];
-    put('hour', `${Math.round(s.hour)} ${Math.round(s.hour) === 1 ? 'hour' : 'hours'} later`, lead, s.phase === 'climb' && s.hour > 0.5 && s.t < CUE.plan + 0.4, 'big', 26, -34);
-    const late = s.phase === 'end' || (after && s.t > CUE.buoy + 0.3);
-    put('buoy', 'Where it really was', a.truth, late, 'lost big', 30, -12);
-    const corner = a.plan.reduce((m, p) => (p[1] > m[1] ? p : m), a.plan[0]);
-    put('app', "The app's search", corner, after && s.t > CUE.planEnd - 1.2 || s.phase === 'end', '', 10, -26);
-    put('mine', 'Your search', [story.boatAt.x, story.boatAt.y], !s.skipped && (s.phase === 'end' || (after && s.t > CUE.text)), '', 16, 4);
+    const h = Math.round(b?.one ?? 0);
+    const lead = story.leadAt(b?.one ?? 0);
+    put('hour', `${h} ${h === 1 ? 'hour' : 'hours'}, ${Math.hypot(...lead).toFixed(0)} km`, lead, !!b && b.one > 0.5 && b.line === 0, 'big', 24, -14);
+    put('buoy', 'Where it really was', a.truth, !!b && b.marker > 0.6, 'lost big', 30, 8, -1);
+    put('app', "The app's search", story.appCorner, !!b && b.appKm > a.legKm + 0.5, '', 26, -22);
+    put('mine', 'Your search', story.mineEdge, !!b && !s.skipped && s.alt > 20_000, '', 12, -9, -1);
   }
 
   private notes(): void {

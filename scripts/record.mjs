@@ -1,10 +1,13 @@
 // Records the story. Pictures are drawn one by one on a fixed clock, so the film is smooth whatever the machine;
 // sound comes from a separate live run. Usage:
 //   node scripts/record.mjs frames <dir> <WxH> <fps> <from s> <to s>     (run several ranges at once)
+//   node scripts/record.mjs clip <dir> <WxH> <fps> <phase> <from s> <to s> <first frame number>   (times within one phase)
+// QUERY adds page options, e.g. QUERY=telling=passes. scripts/clip.sh runs the ranges and joins them.
 //   node scripts/record.mjs sound <out.webm>
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-const [what, out, size = '1280x720', fpsArg = '30', from = '0', to = '999'] = process.argv.slice(2);
+const [what, out, size = '1280x720', fpsArg = '30', ...rest] = process.argv.slice(2);
+const [from = '0', to = '999'] = rest;
 const [width, height] = size.split('x').map(Number);
 const fps = +fpsArg;
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=gl-egl', '--ozone-platform=headless', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
@@ -52,7 +55,7 @@ if (what === 'sound') {
   console.log(JSON.stringify(data.marks));
 } else {
   mkdirSync(out, { recursive: true });
-  await p.goto(`${process.env.URL ?? 'http://localhost:5199/last-seen/'}?step&quality=high`);
+  await p.goto(`${process.env.URL ?? 'http://localhost:5199/last-seen/'}?step&quality=high&${process.env.QUERY ?? ''}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
   // Fades and timers follow the film's clock too.
   await p.evaluate(() => {
@@ -68,6 +71,18 @@ if (what === 'sound') {
       return `${window.lastSeen.tale.phase} ${window.lastSeen.tale.t.toFixed(2)}`;
     };
   });
+  if (what === 'clip') {
+    const [phase, t0, t1, first] = [rest[0], +rest[1], +rest[2], +(rest[3] ?? 0)];
+    // Run up to the moment unseen, but draw the last seconds: clouds and foam remember earlier frames.
+    const got = await p.evaluate(([ph, t0, ms]) => { const { tale } = window.lastSeen; if (ph !== 'opening') tale.search(); for (let n = 0; n < 9000 && !(tale.phase === ph && tale.t >= t0 - ms / 2000); n++) window.advance(ms, tale.phase === ph && t0 - tale.t < 1.2); return tale.phase; }, [phase, t0, 1000 / fps]);
+    if (got !== phase) throw new Error(`wanted ${phase}, the story is at ${got}`);
+    for (let i = 0; i < Math.round((t1 - t0) * fps); i++) {
+      await p.screenshot({ path: `${out}/${String(first + i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 94 });
+      await p.evaluate((ms) => window.advance(ms, true), 1000 / fps);
+    }
+    await b.close();
+    process.exit(0);
+  }
   const [a, z] = [Math.round(+from * fps), Math.round(+to * fps)];
   let seen = '';
   // Everything before the range runs unseen, except the last second, which lets the clouds settle.

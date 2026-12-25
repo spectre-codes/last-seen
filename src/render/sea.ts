@@ -62,6 +62,7 @@ uniform vec3 uStripA, uStripB;
 in vec2 vOff; in vec3 vPos; in float vHeight;
 layout(location = 0) out vec4 o;
 
+const vec3 LAMP = vec3(1.0, 0.74, 0.42);
 float smithL(float c, float s2) { float v = c / sqrt(max(1e-6, 2.0 * s2 * (1.0 - c * c))); return max(0.0, (exp(-v * v) - v * 1.7724539 * (1.0 - tanh(1.2 * v))) / (2.0 * v * 1.7724539)); }
 
 vec3 glitter(vec3 L, vec3 V, vec2 m, vec2 s2) {
@@ -130,16 +131,17 @@ void main() {
   vec3 sunE = uCloudAmount.z * toSun(RG + 0.002, muS) * shade;
   vec3 skyE = PI * textureLod(uEnv, vec2(0.5), 6.0).rgb;
   // Light that went in and came back out: clear tropical blue.
-  vec3 water = (sunE * max(muS, 0.0) * 0.9 + skyE) / PI * vec3(0.0016, 0.0135, 0.0330);
+  vec3 water = (sunE * max(muS, 0.0) * 0.9 + skyE) / PI * vec3(0.0022, 0.0190, 0.0400);
   // Low sun shining through the thin top of a wave towards you.
   float through = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z)))), 3.0);
   float crest = smoothstep(-0.1, 1.0, vHeight / uCrest) * (0.35 + 2.0 * clamp(dot(m, m) * 6.0, 0.0, 1.0));
-  water += sunE * through * crest * vec3(0.003, 0.024, 0.021) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0 - uEye.y / 25.0);
+  water += sunE * through * crest * vec3(0.004, 0.017, 0.017) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0 - uEye.y / 25.0);
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;
-  vec3 lampE = vec3(0.8, 0.92, 1.0) * uLamp / ld;
-  col += lampE * 6.0 * glitter(normalize(lv), V, m, var + 0.004);
+  vec3 lampE = LAMP * uLamp / ld;
+  // A small lamp close to the water: its reflection is broad and broken, never a stripe.
+  col += min(lampE * glitter(normalize(lv), V, m, var + 0.05), LAMP * uLamp * 0.35);
   vec3 white = lampE * 0.2 + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.75;
   col = mix(col, white, foam * 0.85);
 

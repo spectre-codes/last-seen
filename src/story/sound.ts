@@ -117,10 +117,10 @@ export class Sound {
       this.nextBeat += gap * (1 + (Math.random() - 0.5) * (s.phase === 'dead' ? 0.6 : 0.05));
     }
     // One soft tick per hour of drift, rising a little as the day goes by.
-    const h = Math.floor(s.hour);
+    const h = Math.floor(s.beat?.one ?? 0);
     if (s.phase === 'climb' && h > this.lastHour && h <= 24) this.ping(180 + h * 9, 0.045, 0.5);
     this.lastHour = h;
-    set(this.high.gain, s.phase === 'climb' || s.phase === 'end' ? 0.11 * smooth(6, 22, s.phase === 'end' ? 30 : s.t) : 0, 0.8);
+    set(this.high.gain, s.phase === 'climb' || s.phase === 'end' ? 0.11 * smooth(8, 20, s.phase === 'end' ? 30 : s.t) : 0, 0.8);
     if (s.buoyLit && !this.rang) {
       this.ping(293.7, 0.20, 3.2);
       this.ping(440.5, 0.10, 3.6);

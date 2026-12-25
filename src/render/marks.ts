@@ -12,59 +12,150 @@ const PLACE = /* glsl */ `${SPHERE_GLSL}
 uniform vec2 uOrigin; uniform float uLift;
 vec3 at(vec2 km) { return onEarth(vec2(km.x - uOrigin.x, uOrigin.y - km.y) * 1000.0, uLift); }`;
 
-/** 100,000 runs of the drift model. `hour` picks the moment; each point leaves a short trace of where it was. */
+/** Reads the stored runs. Between two computed hours a run follows a smooth curve through the computed points. */
+const RUNS = (c: Cloud): string => /* glsl */ `
+  precision highp float; precision highp int; precision highp sampler2DArray;
+  uniform sampler2DArray uPos;
+  ${PLACE}
+  vec2 hourly(int id, int k) { return texelFetch(uPos, ivec3(id % ${c.width}, id / ${c.width}, clamp(k, 0, ${c.steps})), 0).xy; }
+  vec2 pos(int id, float s) {
+    s = clamp(s, 0.0, ${c.steps.toFixed(1)});
+    int k = min(int(s), ${c.steps - 1}); float f = s - float(k);
+    vec2 a = hourly(id, k), b = hourly(id, k + 1);
+    vec2 m0 = k == 0 ? b - a : 0.5 * (b - hourly(id, k - 1)), m1 = k == ${c.steps - 1} ? b - a : 0.5 * (hourly(id, k + 2) - a);
+    float f2 = f * f, f3 = f2 * f;
+    return (2.0 * f3 - 3.0 * f2 + 1.0) * a + (f3 - 2.0 * f2 + f) * m0 + (3.0 * f2 - 2.0 * f3) * b + (f3 - f2) * m1;
+  }
+  float luck(int id) { return fract(float(id) * 0.61803398875 + 0.5); }`;
+
+const TRAIL_STEPS = 4;
+
+/**
+ * 100,000 runs of the drift model, lying on the water. They are first counted into a map of how many pass
+ * through each pixel; that count then sets the brightness along a curve with a ceiling, so a crowd gets
+ * smoother and never whiter. Each run drags its own last hours behind it.
+ */
 export class Particles {
+  /** The finished layer, drawn over the sea with the other marks. */
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  readonly u: Uniforms;
+  readonly look: Uniforms;
+  private readonly rt = target(4, 4, { format: THREE.RedFormat });
+  private readonly scene = new THREE.Scene();
+
+  constructor(cloud: Cloud, origin: THREE.IUniform<THREE.Vector2>, clouds: THREE.IUniform) {
+    this.u = {
+      uPos: uni(cloud.texture), uOrigin: origin, uLift: uni(1),
+      /** Hour shown, length of the trail in hours, share of the runs that have appeared, dot size in pixels. */
+      uStep: uni(0), uTail: uni(2), uShow: uni(1), uSize: uni(2), uDot: uni(1), uTrail: uni(0.1),
+    };
+    this.look = { uDense: uni(this.rt.texture), uCloud: clouds, uGain: uni(1), uDim: uni(1) };
+    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
+    const count = (n: number): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(n * 3), 3));
+    const shown = 'uniform float uStep, uShow; float shown(int id) { return smoothstep(0.0, 0.12, uShow * 1.12 - luck(id)); }';
+    const dots = new THREE.Points(count(cloud.count), new THREE.ShaderMaterial({
+      ...common,
+      vertexShader: /* glsl */ `${RUNS(cloud)}
+        uniform float uSize; ${shown} out float vK;
+        void main() {
+          float r = luck(gl_VertexID * 7 + 3);
+          vK = shown(gl_VertexID) * (0.4 + 1.2 * r * r);
+          gl_Position = vK <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(at(pos(gl_VertexID, uStep)), 1.0);
+          gl_PointSize = uSize * (0.8 + 0.4 * r);
+        }`,
+      fragmentShader: /* glsl */ `precision highp float; uniform float uDot; in float vK; layout(location = 0) out vec4 o;
+        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; o = vec4(uDot * vK * exp(-2.4 * dot(q, q)), 0.0, 0.0, 1.0); }`,
+    }));
+    const trails = new THREE.LineSegments(count(cloud.count * TRAIL_STEPS * 2), new THREE.ShaderMaterial({
+      ...common,
+      vertexShader: /* glsl */ `${RUNS(cloud)}
+        uniform float uTail; ${shown} out float vA;
+        void main() {
+          int id = gl_VertexID / ${TRAIL_STEPS * 2}, j = (gl_VertexID % ${TRAIL_STEPS * 2} + 1) / 2;
+          float back = float(j) / ${TRAIL_STEPS.toFixed(1)}, r = luck(id * 7 + 3);
+          // All runs have a trail: short and faint for most, longer for a few, so the eye can follow single paths.
+          float far = r * r * r * r;
+          vA = shown(id) * (1.0 - back) * (1.0 - back) * (0.25 + 1.5 * far * far);
+          gl_Position = shown(id) <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(at(pos(id, max(0.0, uStep - back * uTail * (0.22 + 0.78 * far)))), 1.0);
+        }`,
+      fragmentShader: 'precision highp float; uniform float uTrail; in float vA; layout(location = 0) out vec4 o; void main() { o = vec4(uTrail * vA, 0.0, 0.0, 1.0); }',
+    }));
+    for (const m of [trails, dots]) {
+      m.frustumCulled = false;
+      this.scene.add(m);
+    }
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: this.look, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        precision highp float; uniform sampler2D uDense, uCloud; uniform float uGain, uDim; in vec2 vUv; layout(location = 0) out vec4 o;
+        void main() {
+          vec2 t = 0.75 / vec2(textureSize(uDense, 0));
+          float d = 0.25 * (texture(uDense, vUv + t).r + texture(uDense, vUv - t).r + texture(uDense, vUv + vec2(t.x, -t.y)).r + texture(uDense, vUv + vec2(-t.x, t.y)).r);
+          float v = 1.0 - exp(-d);
+          // Cloud above the water hides what lies under it.
+          float clear_ = smoothstep(0.15, 0.95, texture(uCloud, vUv).a);
+          o = vec4(mix(vec3(0.20, 0.54, 0.50), vec3(0.34, 0.66, 0.58), v) * v * uGain * uDim * clear_, 1.0);
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 10;
+    this.mesh.visible = false;
+  }
+
+  /** Counts the runs into the map. Call once the camera stands where it will be drawn from. */
+  update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, w: number, h: number): void {
+    if (!this.mesh.visible) return;
+    this.rt.setSize(w, h);
+    renderer.setRenderTarget(this.rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(this.scene, camera);
+  }
+}
+
+/** A handful of the same runs, each with its whole path from the last seen point as a thin line. */
+export class FewRuns {
   readonly group = new THREE.Group();
   readonly u: Uniforms;
 
-  constructor(cloud: Cloud, origin: THREE.IUniform<THREE.Vector2>) {
-    this.u = {
-      uPos: uni(cloud.texture), uStep: uni(0), uTail: uni(1.5), uOrigin: origin, uLift: uni(1), uSize: uni(2), uGain: uni(1),
-      uTint: uni(new THREE.Vector3(0.62, 0.84, 1.0)), uTrace: uni(0.35),
-    };
-    const fetch = /* glsl */ `
-      precision highp float; precision highp int; precision highp sampler2DArray;
-      uniform sampler2DArray uPos; uniform float uStep, uTail;
-      ${PLACE}
-      vec2 pos(int id, float s) {
-        ivec2 t = ivec2(id % ${cloud.width}, id / ${cloud.width});
-        s = clamp(s, 0.0, ${cloud.steps.toFixed(1)});
-        int k = min(int(s), ${cloud.steps - 1});
-        return mix(texelFetch(uPos, ivec3(t, k), 0).xy, texelFetch(uPos, ivec3(t, k + 1), 0).xy, s - float(k));
-      }`;
-    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
-    const dots = new THREE.BufferGeometry();
-    dots.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 3), 3));
-    const pts = new THREE.Points(dots, new THREE.ShaderMaterial({
+  constructor(cloud: Cloud, readonly count: number, origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, color: THREE.Vector3) {
+    this.u = { uPos: uni(cloud.texture), uOrigin: origin, uLift: uni(1), uRes: res, uStep: uni(0), uJoin: uni(1), uWidth: uni(1.4), uGain: uni(1), uTrace: uni(0.5), uColor: uni(color), uSize: uni(9), uFade: uni(9) };
+    // Those that join late set off from the last seen point and catch up.
+    const mine = `${RUNS(cloud)} uniform float uStep, uJoin; float hourOf(int id) { float x = clamp((uJoin * 1.7 - luck(id)) / 0.7, 0.0, 1.0); return uStep * x * x * (3.0 - 2.0 * x); }`;
+    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+    const M = 96;
+    const strip = new THREE.InstancedBufferGeometry();
+    strip.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: (M + 1) * 6 }, (_, i) => [((i / 6) | 0) / M, i % 6 < 3 ? -1 : 1, 0][i % 3]), 3));
+    strip.setIndex(Array.from({ length: M }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3]).flat());
+    strip.instanceCount = count;
+    const lines = new THREE.Mesh(strip, new THREE.ShaderMaterial({
       ...common,
-      vertexShader: /* glsl */ `${fetch}
-        uniform float uSize; out float vK;
+      vertexShader: /* glsl */ `${mine}
+        uniform vec2 uRes; uniform float uWidth, uFade; out float vY, vA;
         void main() {
-          gl_Position = projectionMatrix * viewMatrix * vec4(at(pos(gl_VertexID, uStep)), 1.0);
-          float r = fract(float(gl_VertexID) * 0.61803398875);
-          vK = 0.45 + 1.1 * r * r;
-          gl_PointSize = uSize * (0.8 + 0.4 * r);
+          float h = hourOf(gl_InstanceID), s = h * position.x;
+          mat4 vp = projectionMatrix * viewMatrix;
+          vec4 a = vp * vec4(at(pos(gl_InstanceID, s)), 1.0), b = vp * vec4(at(pos(gl_InstanceID, min(s + 0.05, 24.0))), 1.0), c = vp * vec4(at(pos(gl_InstanceID, max(s - 0.05, 0.0))), 1.0);
+          vec2 d = (b.xy / b.w - c.xy / c.w) * uRes; float l = length(d);
+          vec2 n = l > 1e-5 ? vec2(-d.y, d.x) / l : vec2(0.0);
+          float w = uWidth * 0.5 + 1.0;
+          vY = position.y * w; vA = h <= 0.0 ? 0.0 : 0.25 + 0.75 * exp(-(h - s) / uFade);
+          gl_Position = a + vec4(n * vY / uRes * 2.0 * a.w, 0.0, 0.0);
         }`,
-      fragmentShader: /* glsl */ `precision highp float; uniform vec3 uTint; uniform float uGain; in float vK; layout(location = 0) out vec4 o;
-        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; o = vec4(uTint * uGain * vK * exp(-2.6 * dot(q, q)), 1.0); }`,
+      fragmentShader: /* glsl */ `precision highp float; uniform vec3 uColor; uniform float uGain, uTrace, uWidth; in float vY, vA; layout(location = 0) out vec4 o;
+        void main() { o = vec4(uColor * uGain * uTrace * vA * smoothstep(uWidth * 0.5 + 0.8, uWidth * 0.5 - 0.6, abs(vY)), 1.0); }`,
     }));
-    const lines = new THREE.BufferGeometry();
-    lines.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 2 * 3), 3));
-    const traces = new THREE.LineSegments(lines, new THREE.ShaderMaterial({
+    const heads = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(count * 3), 3)), new THREE.ShaderMaterial({
       ...common,
-      vertexShader: /* glsl */ `${fetch}
-        out float vA;
-        void main() {
-          float e = float(gl_VertexID & 1);
-          vA = 1.0 - e;
-          gl_Position = projectionMatrix * viewMatrix * vec4(at(pos(gl_VertexID >> 1, uStep - e * uTail)), 1.0);
-        }`,
-      fragmentShader: /* glsl */ `precision highp float; uniform vec3 uTint; uniform float uGain, uTrace; in float vA; layout(location = 0) out vec4 o;
-        void main() { o = vec4(uTint * uGain * uTrace * vA * vA, 1.0); }`,
+      vertexShader: /* glsl */ `${mine} uniform float uSize; out float vOn;
+        void main() { float h = hourOf(gl_VertexID); vOn = smoothstep(0.0, 0.4, h); gl_Position = projectionMatrix * viewMatrix * vec4(at(pos(gl_VertexID, h)), 1.0); gl_PointSize = uSize; }`,
+      fragmentShader: /* glsl */ `precision highp float; uniform vec3 uColor; uniform float uGain; in float vOn; layout(location = 0) out vec4 o;
+        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); o = vec4(uColor * uGain * vOn * (smoothstep(0.16, 0.05, d) + 0.25 * exp(-5.0 * d) * (1.0 - d)), 1.0); }`,
     }));
-    for (const m of [pts, traces]) {
+    for (const m of [lines, heads]) {
       m.frustumCulled = false;
-      m.renderOrder = 10;
+      m.renderOrder = 11;
       this.group.add(m);
     }
     this.group.visible = false;
@@ -80,7 +171,7 @@ export class Track {
   private cap = 0;
 
   constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, color: THREE.Vector3, order = 12) {
-    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uDash: uni(0), uAlpha: uni(1) };
+    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uAlpha: uni(1), uSoft: uni(0) };
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -89,9 +180,16 @@ export class Track {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `
         precision highp float;
-        in vec4 seg; in vec2 run; uniform float uWidth, uTo, uFrom; uniform vec2 uRes;
-        out vec2 vP; out float vLen; out float vRun; out float vW;
+        in vec4 seg, near; in vec2 run; uniform float uWidth, uTo, uFrom, uSoft; uniform vec2 uRes;
+        out vec2 vP; out float vLen, vW; flat out vec4 vCut;
         ${PLACE}
+        // Direction of the neighbouring piece on screen, seen from the shared joint. Zero: no neighbour.
+        vec2 beside(vec2 km, vec2 joint, float zn) {
+          vec4 v = viewMatrix * vec4(at(km), 1.0);
+          if (v.z > zn) return vec2(0.0);
+          vec4 c = projectionMatrix * v; vec2 d = c.xy / c.w * uRes * 0.5 - joint;
+          return dot(d, d) > 1e-6 ? normalize(d) : vec2(0.0);
+        }
         void main() {
           float len = max(run.y - run.x, 1e-6);
           float t0 = clamp((uFrom - run.x) / len, 0.0, 1.0), t1 = clamp((uTo - run.x) / len, 0.0, 1.0);
@@ -104,20 +202,25 @@ export class Track {
           vec2 pa = ca.xy / ca.w * uRes * 0.5, pb = cb.xy / cb.w * uRes * 0.5;
           vec2 d = pb - pa; float l = length(d);
           vec2 dir = l > 1e-3 ? d / l : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
-          float w = uWidth * 0.5 + 1.0;
+          float w = uWidth * 0.5 * (1.0 + 3.0 * uSoft) + 1.0;
           vec4 c = mix(ca, cb, position.x);
+          // Two pieces share a joint along the line that halves their angle, so nothing is painted twice.
+          vec2 p0 = t0 > 0.0 || near.xy == seg.xy ? vec2(0.0) : beside(near.xy, pa, zn), p1 = t1 < 1.0 || uTo <= run.y || near.zw == seg.zw ? vec2(0.0) : beside(near.zw, pb, zn);
+          vec2 c0 = p0 == vec2(0.0) ? p0 : dir - p0, c1 = p1 == vec2(0.0) ? p1 : dir + p1;
+          vCut = vec4(dot(c0, dir), dot(c0, nrm), dot(c1, dir), dot(c1, nrm));
           vec2 off = nrm * position.y * w + dir * (position.x * 2.0 - 1.0) * w;
           gl_Position = t1 <= t0 || (a.z > zn && b.z > zn) ? vec4(2.0, 2.0, 2.0, 1.0) : c + vec4(off / uRes * 2.0 * c.w, 0.0, 0.0);
           vP = vec2(position.x * l + (position.x * 2.0 - 1.0) * w, position.y * w);
-          vLen = l; vW = uWidth * 0.5; vRun = mix(run.x + t0 * len, run.x + t1 * len, position.x);
+          vLen = l; vW = uWidth * 0.5;
         }`,
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform vec3 uColor; uniform float uGain, uDash, uAlpha; in vec2 vP; in float vLen, vRun, vW; layout(location = 0) out vec4 o;
+        uniform vec3 uColor; uniform float uGain, uAlpha, uSoft; in vec2 vP; in float vLen, vW; flat in vec4 vCut; layout(location = 0) out vec4 o;
         void main() {
+          if (dot(vP, vCut.xy) < 0.0 || dot(vP - vec2(vLen, 0.0), vCut.zw) > 0.0) discard;
           float d = length(vec2(vP.x - clamp(vP.x, 0.0, vLen), vP.y));
           float a = smoothstep(vW + 0.6, vW - 0.6, d);
-          if (uDash > 0.0) a *= smoothstep(0.30, 0.24, abs(fract(vRun / uDash) - 0.5));
+          if (uSoft > 0.0) { float e = d / (vW * 4.0); a = max(a * 0.85, 0.30 * exp(-5.0 * e * e) * smoothstep(1.0, 0.7, e)); }
           if (a < 0.004) discard;
           a *= uAlpha;
           o = vec4(uColor * uGain * a, a);
@@ -132,21 +235,27 @@ export class Track {
     this.points = points.map((p) => [...p]);
     const n = points.length - 1;
     const g = this.mesh.geometry;
-    if (n > this.cap || !g.getAttribute('seg')) {
-      this.cap = Math.max(64, n * 2);
+    if (n > this.cap) {
+      this.cap = Math.max(1024, n * 2);
+      // three.js remembers the first buffer's size and never draws more pieces than that, unless told to forget.
+      g.dispose();
       g.setAttribute('seg', new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4));
+      g.setAttribute('near', new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4));
       g.setAttribute('run', new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2));
     }
     const seg = g.getAttribute('seg') as THREE.BufferAttribute;
+    const near = g.getAttribute('near') as THREE.BufferAttribute;
     const run = g.getAttribute('run') as THREE.BufferAttribute;
+    const loop = n > 2 && points[0][0] === points[n][0] && points[0][1] === points[n][1];
     let s = 0;
     for (let i = 0; i < n; i++) {
       const L = Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
       seg.setXYZW(i, ...points[i], ...points[i + 1]);
+      near.setXYZW(i, ...(i > 0 ? points[i - 1] : loop ? points[n - 1] : points[0]), ...(i < n - 1 ? points[i + 2] : loop ? points[1] : points[n]));
       run.setXY(i, s, s + L);
       s += L;
     }
-    seg.needsUpdate = run.needsUpdate = true;
+    seg.needsUpdate = near.needsUpdate = run.needsUpdate = true;
     g.instanceCount = Math.max(0, n);
     this.length = s;
   }

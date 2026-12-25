@@ -272,6 +272,9 @@ export class World {
     this.skyU.uMoonLit.value = moon;
   }
 
+  /** Cloud in front of each pixel; alpha is how much shows through. For marks that clouds should hide. */
+  get cloudMap(): THREE.IUniform { return this.skyU.uCloud; }
+
   get renderHeight(): number { return this.hdr.height; }
 
   setHeavens(h: Heavens): void {
@@ -403,6 +406,8 @@ export class World {
     u.uFlatF.value = v.alt < 30_000 ? 1 : 0;
 
     if (this.boat) {
+      this.boat.haloPx.value = (this.hdr.height / 2) * c.projectionMatrix.elements[5];
+      this.boat.haloLeast.value = 20 * (this.hdr.height / 1080);
       const at = this.place(this.boat.x, this.boat.y);
       this.boat.group.visible = at.distanceTo(c.position) < 2500; // under two pixels long beyond that
       if (this.boat.group.visible) {
