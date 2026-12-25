@@ -1,5 +1,6 @@
 // The sealed rounds, with a made-up fixture in place of the real files: what is open is called open, what is scored is
 // counted, a changed file is noticed, and without data nothing is shown.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -7,10 +8,10 @@ interface Win { frame(dt: number, draw?: boolean): void; lastSeen: { rounds: { t
 const fx = JSON.parse(readFileSync(new URL('../fixtures/sealed-fixture.json', import.meta.url), 'utf8')) as { open: object; partial: object; file: string; scores: object };
 test.use({ timezoneId: 'UTC' });
 
-async function repo(page: Page, index: object | null, file = fx.file): Promise<void> {
+async function repo(page: Page, index: object | null, file = fx.file, older = ''): Promise<void> {
   await page.route(/raw\.githubusercontent\.com/, async (r) => {
     const path = new URL(r.request().url()).pathname;
-    const body = path.endsWith('index.json') ? index && JSON.stringify(index) : path.includes('/rounds/') ? file : JSON.stringify(fx.scores);
+    const body = path.endsWith('index.json') ? index && JSON.stringify(index) : path.includes('/rounds/2029') ? older : path.includes('/rounds/') ? file : JSON.stringify(fx.scores);
     if (!body) { await r.fulfill({ status: 404, body: 'no' }); return; }
     await r.fulfill({ body, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' } });
   });
@@ -75,6 +76,40 @@ test('a round with some answers: as many lights as finds, and what is open is sa
   await page.keyboard.press('ArrowRight');
   await run(page, 0.2);
   await expect(page.locator('#sealed-one')).toContainText('The app was 1.0 km off and found it.');
+});
+
+test('two rounds, none answered: said in the right tense, no totals of nothing, and the other one can be opened', async ({ page }) => {
+  // The day before, made from the same fixture.
+  const back = (s: string): string => s.replaceAll('2030-01-01T', '2029-12-31T').replaceAll('2030-01-02T', '2030-01-01T');
+  const older = back(fx.file).replace(/"lat_pred":10(\.\d+)?/g, (_, d?: string) => `"lat_pred":${10 - Number(`0${d ?? ''}`)}`); // these go south
+  const index = fx.open as { rounds: object[] };
+  const first = { ...JSON.parse(back(JSON.stringify(index.rounds[0]))) as object, sha256: createHash('sha256').update(older).digest('hex') };
+  await repo(page, { ...index, rounds: [first, ...index.rounds] }, fx.file, older);
+  await open(page, '2030-01-01T08:00:00Z');
+  await loaded(page);
+  await run(page, 7);
+  const box = page.locator('#sealed');
+  await expect(box).toContainText('The first answer is due Wed 2 Jan, 02:17');
+  await expect(box).toContainText('2 rounds so far, no answer scored yet.');
+  await expect(box).not.toContainText('0 scored');
+  // The two labels keep clear of each other.
+  const clear = async (): Promise<void> => {
+    await page.locator('#sea').focus();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('ArrowRight');
+      await run(page, 0.1);
+      const [a, b] = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#labels .label')].filter((e) => e.style.opacity === '1' && e.textContent).map((e) => e.getBoundingClientRect()).map((r) => [r.top, r.bottom, r.left, r.right]));
+      expect(a[0] >= b[1] || b[0] >= a[1] || a[2] >= b[3] || b[2] >= a[3]).toBe(true);
+    }
+  };
+  await clear();
+  await box.getByRole('button', { name: 'Mon 31 Dec, 05:17' }).click();
+  await page.waitForFunction(() => (window as unknown as { lastSeen: { rounds: { sheet: { round: { round_id: string } } } } }).lastSeen.rounds.sheet.round.round_id.startsWith('2029'));
+  await run(page, 7);
+  await clear();
+  await expect(box).toContainText('On Mon 31 Dec, 05:17 the app wrote down');
+  await expect(box).toContainText('The first answer was due Tue 1 Jan, 02:17');
+  await expect(box).toContainText('Was it changed later? No:');
 });
 
 test('a changed file is called out', async ({ page }) => {

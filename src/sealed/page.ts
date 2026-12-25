@@ -65,7 +65,7 @@ export class SealedPage {
   }
 
   private bad(why: string): void {
-    const what = why === 'none' ? 'No round has been sealed yet.' : why.startsWith('form') ? 'The files are there, but not in the form this page knows, so it does not show them.' : 'They could not be loaded just now.';
+    const what = why === 'none' ? 'No round has been sealed yet.' : why.startsWith('form') ? 'The files are there, but not in the form this page knows, so it does not show them.' : 'The sealed predictions could not be loaded just now.';
     $('sealed').innerHTML = `
       <h2>No live data</h2>
       <p>${what}</p>
@@ -104,22 +104,24 @@ export class SealedPage {
     const wait = now < due(r.t_target_min) ? 'The day is not over yet.' : now < due(r.t_target_max) ? 'The first answers are due, but none has been scored yet.' : 'The day is over, but the positions have not been read and scored yet.';
     const outside = d.cases.filter((_, i) => { const p = s.world.toScreen(...s.placeOf(i)); return !p; }).length;
     const time = (r.proofs ?? []).map((p) => `${p.type === 'rfc3161' ? `a time stamp from ${p.authority}` : 'a mark in the Bitcoin chain through OpenTimestamps'}, ${p.type === 'rfc3161' ? clock(Date.parse(p.time)) : p.status === 'confirmed' ? 'confirmed' : 'not confirmed yet'}`);
-    const open = openBuoy(d.cases, Date.now());
+    const open = openBuoy(d.cases, now);
+    const others = d.rounds.filter((o) => o.round_id !== r.round_id).sort((x, y) => due(y.sealed_at) - due(x.sealed_at)).slice(0, 5);
     $('sealed').innerHTML = `
       <h2>${r.n_cases} predictions, locked before the answers existed</h2>
-      <p>On ${clock(Date.parse(r.sealed_at))} the app wrote down where ${r.n_cases} drifting buoys would be 24 hours after their last position. The first answer was due ${later(due(r.t_target_min), Date.parse(r.sealed_at))}, the last ${later(due(r.t_target_max), due(r.t_target_min))}.</p>
+      <p>On ${clock(Date.parse(r.sealed_at))} the app wrote down where ${r.n_cases} drifting buoys would be 24 hours after their last position. The first answer ${now < due(r.t_target_min) ? 'is' : 'was'} due ${later(due(r.t_target_min), Date.parse(r.sealed_at))}, the last ${later(due(r.t_target_max), due(r.t_target_min))}.</p>
       ${got.length ? `<table><thead><tr><td>${got.length} answers so far</td><th scope="col">Where<br>last seen</th><th scope="col">Ask<br>the app</th></tr></thead><tbody>
         <tr><th scope="row">Found</th><td${a > b ? ' class="more"' : ''}>${a}</td><td${b > a ? ' class="more"' : ''}>${b}</td></tr>
         <tr><th scope="row">Half of them were closer than</th><td>${mid(got.map((c) => c.score!.missSeen))} km</td><td>${mid(got.map((c) => c.score!.missApp))} km</td></tr></tbody></table>
         <p>${r.n_pending ? `${r.n_pending} still open.` : 'None still open.'}${r.n_no_fix ? ` ${r.n_no_fix} sent no position in time and will never have an answer.` : ''}</p>`
         : `<p class="big">0 of ${r.n_cases} answers are in.</p><p>${wait} There is no result to show, so we show none.</p>`}
-      ${d.rounds.length > 1 ? `<p>${d.rounds.length} rounds so far. All answers together, each buoy once a day: ${d.totals.n_scored} scored, ${d.totals.found_a} found where last seen, ${d.totals.found_b} by the app.</p>` : ''}
+      ${others.length ? `<p>${d.rounds.length} rounds so far${d.totals.n_scored ? `. All answers together, each buoy once a day: ${d.totals.n_scored} scored, ${d.totals.found_a} found where last seen, ${d.totals.found_b} by the app` : ', no answer scored yet'}. See the one of ${others.map((o) => `<button type="button" class="link" data-round="${o.round_id}">${clock(Date.parse(o.sealed_at))}</button>`).join(', ')}.</p>` : ''}
       <p id="sealed-one" aria-live="polite"></p>
       <p class="fine">Was it changed later? ${d.same ? `No: your browser has just worked out the fingerprint of the file, and it is the one on record (SHA-256 <span class="code">${d.fingerprint.slice(0, 8)}…${d.fingerprint.slice(-8)}</span>).` : `<b>the fingerprint of the file is not the one on record. Do not trust this round.</b>`} ${time.length ? `On record with it: ${time.join('; ')}.` : ''}${LOCAL ? '' : ` <a href="${REPO}/blob/main/${r.seal_path}" rel="noopener">The file</a>.`}</p>
-      <p class="fine">These buoys are never counted with the 173, whose days were already past.${outside ? ` ${outside} lie outside this picture.` : ''} Times are ${zone(Date.now())}. Read ${clock(Date.now())}, last update ${clock(Date.parse(d.updated))}.</p>
+      <p class="fine">These buoys are never counted with the 173, whose days were already past.${outside ? ` ${outside} ${outside === 1 ? 'lies' : 'lie'} outside this picture.` : ''} Times are ${zone(Date.now())}. Read ${clock(Date.now())}, last update ${clock(Date.parse(d.updated))}.</p>
       <p class="go"><button type="button" class="main" data-go="guess"${open === null ? ' disabled' : ''}>${open === null ? 'No buoy is open for a guess now' : 'Lock your own guess'}</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('sealed')}`;
     $('sealed').querySelector('[data-go=notes]')!.addEventListener('click', () => $<HTMLDialogElement>('notes').showModal());
     $('sealed').querySelector('[data-go=guess]')!.addEventListener('click', () => { if (open !== null) { s.picked = null; s.guess = { of: open, at: null }; } });
+    for (const e of $('sealed').querySelectorAll<HTMLElement>('[data-round]')) e.addEventListener('click', () => void this.fetch(e.dataset.round));
     this.told = undefined;
     const i = this.mine && this.mine.round === r.round_id ? d.cases.findIndex((c) => c.id === this.mine!.id) : -1;
     if (i >= 0) s.guess = { of: i, at: this.mine!.at };
@@ -175,13 +177,19 @@ export class SealedPage {
       ['You', on && g?.at ? g.at : null],
       [g?.at ? (s.sheet!.cases[g.of].score ? 'It was here' : 'The app') : s.picked !== null && s.sheet ? s.sheet.cases[s.picked].id : '', on && s.sheet && (g?.at || s.picked !== null) ? s.placeOf(g?.at ? g.of : s.picked!) : null],
     ];
+    // The start and the buoy keep their names on the far sides of each other, so that the names never touch.
+    const [from, to] = [show[0][1], show[2][1]].map((p) => p && s.world.toScreen(...p));
+    const south = !!from && !!to && to.y > from.y;
     show.forEach(([name, at], i) => {
       const e = this.labels[i];
       const q = at ? s.world.toScreen(...at) : null;
       e.style.opacity = q ? '1' : '0';
       if (!q) return;
       if (e.textContent !== name) e.textContent = name;
-      e.style.transform = `translate(${Math.min(q.x + 13, innerWidth - 8 - e.offsetWidth).toFixed(1)}px, ${(q.y + (i ? -24 : 8)).toFixed(1)}px)`;
+      const under = i === 0 ? !south : i === 2 && south;
+      // Your own is on the left.
+      const x = i === 1 ? q.x - 13 - e.offsetWidth : Math.min(q.x + 13, innerWidth - 8 - e.offsetWidth);
+      e.style.transform = `translate(${Math.max(8, x).toFixed(1)}px, ${(under ? q.y + 5 : q.y - 5 - e.offsetHeight).toFixed(1)}px)`;
     });
   }
 }
