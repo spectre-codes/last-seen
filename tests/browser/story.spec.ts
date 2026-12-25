@@ -302,7 +302,11 @@ test('mouse: a route that reaches the buoy wins too, and the page says so', asyn
 
 test('skip goes straight to the answer and compares with searching the last seen point', async ({ page }) => {
   await open(page);
-  await until(page, 'opening', 2);
+  await until(page, 'opening', 10);
+  // One button on the first screen, and nothing beside it.
+  expect(await page.locator('button').evaluateAll((e) => e.filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.textContent))).toEqual(['Search where it was last seen']);
+  await page.getByRole('button', { name: FIRST }).click();
+  await until(page, 'rise', 1);
   await page.getByRole('button', { name: 'Skip to the answer' }).click();
   await until(page, 'end', 6);
   expect(await sayText(page)).toMatch(/found it\. A search where it was last seen does not\./);

@@ -47,7 +47,7 @@ export function notes(a: Answer, m: NotesMeta): string {
     <ul>
       <li>Both searches are calculated. No boat went out. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
       <li>${reach('The app', a.app)} ${reach('A search around the last seen point', a.aroundLastSeen)}</li>
-      <li>The test assumes the target holds still while you search. A real one would not.</li>
+      <li>The test assumes the target holds still while you search: ${TANK_KM} km is 8 hours at 15 km/h. A real one would not. Everything within 2 km counts as seen, and no fuel is kept for the way home. The search tool does keep it.</li>
     </ul>
     <h2>Drawn</h2>
     <ul>
@@ -73,7 +73,7 @@ export function notes(a: Answer, m: NotesMeta): string {
 
     <h2>The search tool</h2>
     <ul>
-      <li>It opens on an example that never happened, on real ocean data from ${date(example.sea.hours_utc[0] + 'Z', DAY)} on.</li>
+      <li>It opens on one of three practice searches that never happened, on real ocean data from ${date(example.sea.hours_utc[0] + 'Z', DAY)} on.</li>
       <li>Never tested on a real boat. For everything but a buoy it adds wind, at rates measured at sea by others (${link('https://arxiv.org/abs/1111.1102', 'Breivik and Allen, 2008')}). The current data already holds some of the drift from waves, so a little may be counted twice.</li>
       <li>Steering by compass: the water carries the search boat and the target alike. In our simulation on the ${compass.buoys} buoys, with a boat of ${compass.speedKmh} km/h, a pattern steered by compass finds ${compass.compass} and the same pattern on fixed GPS points ${compass.gps}. A boat that catches much wind drifts away from the pattern.</li>
       <li>"In so many of 100 runs" is the model's own estimate. On the ${compass.buoys} buoys such estimates added up to ${Math.round(compass.expected)} finds. In truth it was ${compass.still}.</li>

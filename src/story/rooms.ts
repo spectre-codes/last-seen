@@ -50,6 +50,8 @@ export class Rooms {
   private asked(): Room { return this.others[location.hash.match(/^#\/(\w+)/)?.[1] ?? ''] ?? this.film; }
   private enter(to: Room): void {
     this.now.leave();
+    document.querySelector('#corner')!.classList.remove('off');
+    document.querySelector<HTMLElement>('#checked')!.hidden = true;
     this.now = to;
     this.canvas.setAttribute('aria-label', to.name);
     to.enter();

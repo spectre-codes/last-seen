@@ -168,6 +168,7 @@ const others: Record<string, Room> = {
     step: (dt, draw) => tool.step(dt, draw),
     after() { search.update(); sound.room(tool.t, false); },
     skip: () => tool.skip(),
+    tap(e) { search.tap(toSea(e)); },
   },
 };
 proof.show(false);

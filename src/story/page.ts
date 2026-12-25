@@ -1,7 +1,7 @@
 // The words on the page. Every number shown here is computed in answer.ts from the stored data.
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
-import { checked } from '../proof/big.ts';
+import { checked } from '../proof/field.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';
@@ -28,6 +28,7 @@ export class Page {
     words.say(text, small, s.phase === 'dead');
     $('words').classList.toggle('room', s.phase === 'opening' || s.phase === 'end');
     this.buttons(s);
+    $('corner').classList.toggle('off', s.phase === 'opening');
     $('checked').hidden = s.phase !== 'opening';
     $('checked').classList.toggle('off', s.t < SHOTS[2] + 1.8);
     $('skip').hidden = s.phase === 'end';
@@ -81,7 +82,7 @@ export class Page {
 
   private buttons(s: Status): void {
     const want = s.phase === 'opening' && s.t > SHOTS[2] + 1.2 ? 'search' : s.phase === 'end' && s.t > 5.0 ? 'end' : '';
-    words.acts(want, () => want === 'search' ? [['Where it was last seen', () => this.story.search()]]
+    words.acts(want, () => want === 'search' ? [['Search where it was last seen', () => this.story.search()]]
       : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal()], ['Another real buoy. Can you beat the app?', () => { location.hash = '#/beat'; }]] : []);
   }
 

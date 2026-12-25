@@ -74,6 +74,8 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #corner button { color: var(--dim); font-weight: 520; font-size: 15px; text-shadow: 0 0 12px rgb(3 8 14 / 0.8); }
 #corner button:hover { color: var(--ink); text-decoration: underline; }
 #corner button[hidden] { display: none; }
+/* The first screen has one button and nothing beside it. */
+#corner.off { visibility: hidden; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
 #sea:focus-visible { outline: none; }
 /* Black for a moment between two scenes. */
@@ -110,6 +112,7 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #proof .by th { text-align: left; padding: 0.95em 0 0.2em; color: var(--dim); }
 #proof thead button[aria-pressed=true] { color: var(--lost); }
 #proof #one { min-height: 2.6em; }
+#proof #rerun + .fine { margin-top: 0.25em; }
 @media (max-height: 720px) and (min-width: 701px) { .panel { font-size: 13.5px; line-height: 1.22; width: min(42vw, 47em); } .panel h2 { font-size: 1.5em; margin-bottom: 0.5em; } .panel p { margin-top: 0.6em; } #proof .by th { padding-top: 0.6em; } }
 /* The search tool. */
 #chart { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: crosshair; }
@@ -124,6 +127,8 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #search tbody td { font-size: 1.12em; font-weight: 640; }
 #search .warn { font-weight: 660; }
 #search .warn:empty { display: none; }
+#search .practice button { padding: 0; text-decoration: underline; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
+#search .practice button[aria-pressed=true] { font-weight: 660; text-decoration: none; }
 #search .warn::before { content: 'Note. '; }
 #search [role=alert].warn::before { content: none; }
 #ask label { display: grid; grid-template-columns: 10.5em 1fr; gap: 0 1em; align-items: baseline; padding: 0.27em 0; }

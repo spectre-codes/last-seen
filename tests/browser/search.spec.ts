@@ -49,7 +49,7 @@ test('opens on the example without asking anybody, and the card has every leg in
   await expect(page.locator('#call')).toContainText('Call the coast guard or rescue service first.');
   await rest(page);
   expect(asked).toEqual([]);
-  await expect(page.locator('#tag')).toHaveText('Example: not a real incident\nCalculated: the search, no boat went out');
+  await expect(page.locator('#tag')).toHaveText('Practice. Not a rescue service.\nCalculated: the search, no boat went out');
   await expect(page.locator('#search')).toContainText('has not been tested on real boats');
   await expect(page.locator('#search')).toContainText('does not say that it is safe to go');
   await page.locator('[data-go=card]').click();
@@ -64,6 +64,48 @@ test('opens on the example without asking anybody, and the card has every leg in
   expect(await card.evaluate((e) => [...e.querySelectorAll('.row, .both, th')].filter((r) => !(r.querySelector('[lang=en]') && r.querySelector('[lang=ur]')) && !r.querySelector('.big')).map((r) => r.textContent))).toEqual([]);
   const pdf = await page.pdf({ preferCSSPageSize: true });
   expect((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('three samples without a network, a tap on the water moves the point, and land is refused', async ({ page }) => {
+  const asked = await service(page);
+  await open(page);
+  await rest(page);
+  const place = () => page.locator('#search h2').innerText();
+  const seen = new Set([await place()]);
+  for (const name of ['Galle', "Cox's Bazar"]) {
+    await page.getByRole('button', { name }).click();
+    await page.waitForTimeout(500);
+    await rest(page);
+    seen.add(await place());
+    await expect(page.locator('#tag')).toContainText('Practice. Not a rescue service.');
+  }
+  expect(seen.size).toBe(3);
+  expect(asked).toEqual([]);
+  // Land first: nothing changes but one line. Then the water: planned again there, with the data of that place.
+  const spot = (lat: number, lon: number) => page.evaluate(([lat, lon]) => { const { tool } = (window as unknown as { lastSeen: { tool: { now: { ask: { lat: number; lon: number } }; world: { toScreen(x: number, y: number): { x: number; y: number } } } } }).lastSeen; const a = tool.now.ask; return tool.world.toScreen((lon - a.lon) * 111.32 * Math.cos((a.lat * Math.PI) / 180), (lat - a.lat) * 111.13); }, [lat, lon]);
+  const before = page.url();
+  const dry = await page.evaluate(() => { const { tool } = (window as unknown as { lastSeen: { tool: { coast: [number, number][][]; world: { toScreen(x: number, y: number): { x: number; y: number } | null } } } }).lastSeen; for (const r of tool.coast) { const [x, y] = [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]; const q = tool.world.toScreen(x, y); let odd = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; if (odd && q && q.x > innerWidth * 0.45 && q.y > 60 && q.x < innerWidth && q.y < innerHeight - 60) return q; } return null; });
+  if (dry) {
+    await page.mouse.click(dry.x, dry.y);
+    await expect(page.locator('#land')).toHaveText('That is land. Tap the water.');
+    expect(page.url()).toBe(before);
+  }
+  const wet = await spot(20.95, 91.3);
+  await page.mouse.click(wet.x, wet.y);
+  await page.waitForTimeout(500);
+  await rest(page);
+  const at = new URLSearchParams(page.url().split('?').at(-1)).get('at')!.split(',').map(Number);
+  expect(Math.abs(at[0] - 20.95)).toBeLessThan(0.02);
+  expect(Math.abs(at[1] - 91.3)).toBeLessThan(0.02);
+  expect(asked.length).toBeGreaterThan(0);
+  await expect(page.locator('#tag')).toContainText('Practice. Not a rescue service.');
+  // On the map of the form land is refused too.
+  await page.locator('[data-go=form]').click();
+  await page.waitForTimeout(400);
+  await page.mouse.click(1100, 120);
+  await expect(page.locator('#ask .warn')).toHaveText('That is land. Tap the water.');
+  await expect(page.locator('[name=at]')).toHaveValue('');
   expect(problems).toEqual([]);
 });
 

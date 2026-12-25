@@ -97,7 +97,7 @@ export class ProofPage {
       </table>
       <p id="one" aria-live="polite"></p>
       <p id="rerun" class="fine">Running all ${all} again on this device.</p>
-      <p class="fine">The model was tuned on 55 other buoys, never on these. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''}</p>
+      <p class="fine">The model was tuned on 55 other buoys, never on these. ${outside.length ? `${outside.length} lie outside this picture, up to ${farthest(outside).toFixed(1)} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''}</p>
       <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('proof')}`;
     this.rerun();
     const pressed = (): void => {

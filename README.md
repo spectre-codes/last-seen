@@ -1,5 +1,14 @@
 # Last Seen
 
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 60 unit tests and 44 browser tests
+
+**Two minutes for a judge**
+
+1. Open [the live page](https://spectre-codes.github.io/last-seen/).
+2. Press **Search where it was last seen**, and watch the tank.
+3. At the end take **Another real buoy** and try to beat the app.
+4. Open [the proof page](https://spectre-codes.github.io/last-seen/#/proof): all 173 test buoys are run again on your own device.
+
 A boat is missing. You know where it was last seen, 24 hours ago, and you have one boat and one tank of diesel. Where do you look?
 
 Most people search where it was last seen. The sea has carried it away since then. Last Seen works out where to, from ocean current data, and plans a search that one tank can pay for, with the way home and a reserve.
@@ -13,14 +22,19 @@ Most people search where it was last seen. The sea has carried it away since the
 | **The film** (`#/`) | One story in 78 seconds. You search where the boat was last seen and run dry. The app searches with the same diesel. Then the Sun comes up on what was really there: NOAA buoy 7810887, which drifted 69.7 km. |
 | **Two more days** (`#/pacific`, `#/atlantic`) | The same film for two other buoys. In the Pacific the app finds it. In the North Atlantic it is 107.5 km off, its worst miss of all, and finds nothing. All three were chosen to tell a story; the proof is in the next row. |
 | **All 173 buoys** (`#/proof`) | One buoy proves nothing, so here are all of them, drawn from one starting point, found and not found. |
+| **Beat the app** (`#/beat`) | One of the 173, drawn at random, misses included. You see the last seen point and how the water moved, and tap once where you would search. Then your search, the one where it was last seen and the app's stand side by side, and the buoy shows where it was. The score stays in the page. |
 | **Predictions made in advance** (`#/sealed`) | Rounds that are written down, fingerprinted and time-stamped before the answers exist. They live in a repository of their own, `last-seen-sealed`, and are read live. If they cannot be loaded, the page says so and shows nothing. |
-| **Plan a search** (`#/search`) | Any sea between 70° south and 70° north. Give the last seen point, harbour, speed and fuel. You get a place to go, legs to steer by compass and clock, and a card to print in English and Urdu. |
+| **Plan a search** (`#/search`) | Any sea between 70° south and 70° north. Give the last seen point, harbour, speed and fuel. You get a place to go, legs to steer by compass and clock, and a card to print in English and Urdu. Three practice searches work without a network. |
 
-"What is real here" in every part of the app says what is measured, what is calculated and what is story.
+Without WebGL, or on a graphics card that gives up, the same page shows its poster, the results, the game and the search tool as plain 2D maps.
+
+Four labels say what you are looking at, in every part: real data (buoys, currents), model (drift), calculated (the search, no boat went out), drawn (the boat, the sea).
 
 ## Results on 173 real buoys
 
 Each buoy drifted for about 24 hours. Both searches get 120 km of fuel and see 2 km to each side. The app pays for its travel from the same tank.
+
+79 of 173 is 45.7% (95% range 38.4 to 53.1), 55 of 173 is 31.8% (25.3 to 39.1). The gain is 13.9 points (4.5 to 23.3). The build works these numbers out again from the ocean currents and stops if this page says anything else.
 
 | How far it really drifted | Buoys | Search where last seen | Ask the app |
 |---|---:|---:|---:|
@@ -41,10 +55,12 @@ The app never finds 94 of the 173.
 
 ## Limits
 
+- The searches are calculated. No boat went out. Everything within 2 km counts as seen, and the test keeps no fuel for the way home; the search tool does.
 - Tested on drifting buoys, not on boats. A boat also catches wind. The search tool adds wind at published rates, and that combination has not been tested.
 - One drift of about 24 hours for each buoy, most of them in the Pacific. In the North Atlantic the app helps little: it finds 8 of 25, the simple search 6.
 - The 173 use ocean current data from after the fact. The sealed rounds use real forecasts and may do worse.
-- The 173 test assumes that the target holds still during the search. In our simulation with a 15 km/h boat and a target that keeps drifting, a pattern steered by compass finds 80 and the same pattern on fixed GPS points 67.
+- The grid of the current data is almost certainly placed half a cell (about 4.6 km) off. An outside check found this, and the shift seems to come from the data service.
+- The 173 test assumes that the target holds still during the search: 120 km is 8 hours at 15 km/h. In our simulation with a 15 km/h boat and a target that keeps drifting, a pattern steered by compass finds 80 and the same pattern on fixed GPS points 67.
 - The coast in the search tool is simplified and there are no depths. It is not a chart.
 
 ## Others do this too
@@ -68,7 +84,7 @@ The picture is drawn live with three.js and WebGL2: an ocean from the wave heigh
 ```
 npm ci
 npm run dev         # http://localhost:5173/last-seen/
-npm run build       # into dist/, for GitHub Pages under /last-seen/
+npm run build       # prints the table above from the data, then builds into dist/, for GitHub Pages under /last-seen/
 npm test            # the model against the reference results on all 173 buoys, the search tool, the sealed rounds
 npm run test:gpu    # in Google Chrome: the picture, the numbers on it, and every part played by mouse, touch and keyboard
 ```

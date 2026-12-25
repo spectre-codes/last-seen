@@ -23,7 +23,7 @@ test('without 3D: the question, the number, an answer, and never three.js', asyn
   const { problems, asked } = await open(page);
   await run(page, 0.5);
   await expect(page.locator('#say')).toHaveText('A boat is missing. One boat. One tank of diesel. Where would you look?');
-  await expect(page.locator('#checked a')).toHaveText('Checked on 23,338 real drifts from 2022. Found 45.7%. Searching where it was last seen: 31.0%.');
+  await expect(page.locator('#checked a')).toHaveText('Checked on 173 real drifts from 2026. Found 79. Searching where it was last seen: 55.');
   await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
   expect(await page.locator('#poster').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 600)).toBe(true);
   await page.getByRole('button', { name: 'where it was last seen' }).click();

@@ -75,6 +75,7 @@ export async function start(why: Why, retry: boolean): Promise<void> {
       name: 'Map with the way for the search boat.',
       enter: () => search.enter(), leave: () => search.leave(),
       step: (dt, draw) => tool.step(dt, draw), after: () => search.update(), skip: () => tool.skip(),
+      tap(e) { search.tap(sea.pick(e.clientX, e.clientY)); },
     },
   }, canvas, stage);
 
