@@ -10,6 +10,9 @@ Everything here that did not come from this project, with its source and licence
 | Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
 | Cloud positions: VIIRS corrected reflectance, 17 December 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
 | Stars: the 5,070 brightest of the HYG database v4.4, by David Nash | [HYG database](https://codeberg.org/astronexus/hyg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Our file `public/stars.bin` is made from it and has the same licence |
+| Coastlines: 1:50m land, version of the natural-earth-vector repository. Our file `public/land.bin` | [Natural Earth](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/) | Public domain |
+| How the wind pushes boats and people: five of the rates in Allen's field data | [Breivik and Allen, 2008](https://arxiv.org/abs/1111.1102), J. Marine Systems 69, compared with the table in [OpenDrift](https://github.com/OpenDrift/opendrift) | Published numbers, cited |
+| Difference between magnetic and true north: World Magnetic Model 2025 | [NOAA and British Geological Survey](https://www.ncei.noaa.gov/products/world-magnetic-model), through the geomagnetism package | Public domain |
 
 ## Pictures
 
@@ -26,15 +29,18 @@ Everything here that did not come from this project, with its source and licence
 |---|---|
 | [three.js](https://threejs.org/) | MIT |
 | [Astronomy Engine](https://github.com/cosinekitty/astronomy) | MIT |
+| [geomagnetism](https://github.com/naturalatlas/geomagnetism) | Apache 2.0 |
 | [Vite](https://vite.dev/), [Vitest](https://vitest.dev/) | MIT |
 | [TypeScript](https://www.typescriptlang.org/), [Playwright](https://playwright.dev/) | Apache 2.0 |
 | Typeface [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org/fonts/archivo) | SIL Open Font License 1.1 |
+| Typeface [Noto Nastaliq Urdu](https://fonts.google.com/noto/specimen/Noto+Nastaliq+Urdu), through [Fontsource](https://fontsource.org/fonts/noto-nastaliq-urdu) | SIL Open Font License 1.1 |
 
 ## Made for this project
 
 - The view from above (clouds, sea and glow in `src/render/above.ts`) was written by Duet for this project as a look test, and rewritten here to run on the app's data.
 - The boats, the lantern, the can and the buoy. The boat comes from a script in Blender: `tools/make_boat.py`. The wood texture is made by the same script.
 - All sound is made in the browser. There are no recordings.
+- The Urdu on the search card is our own translation.
 
 ## Methods we followed
 

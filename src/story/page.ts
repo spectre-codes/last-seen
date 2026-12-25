@@ -4,6 +4,7 @@ import { TANK_KM, type Pt } from '../model/track.ts';
 import { SHIFT_H } from './light.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
+import { notes } from './notes.ts';
 import { words } from './words.ts';
 
 interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; sea: { wave_height: number; wind_speed_ms: number; time: string } }
@@ -126,36 +127,8 @@ export class Page {
   }
 
   private notes(): void {
-    const { answer: a, meta: m } = this;
-    const at = (iso: string): string => date(iso, { ...DAY, hour: '2-digit', minute: '2-digit' });
     const d = $<HTMLDialogElement>('notes');
-    d.innerHTML = `
-      <h1 id="notes-title" tabindex="-1" autofocus>What is real here</h1>
-      <p>The missing boat is a story. Its drift is not: it is the drift of a real NOAA buoy, number ${m.id}, in the ${m.basin}. We hid where it went, let the model work it out, spent the same fuel two ways, and then looked.</p>
-      <h2>Real</h2>
-      <ul>
-        <li>The buoy's start and end: ${at(m.start)} to ${at(m.end)} UTC, ${m.fixes} positions published by NOAA.</li>
-        <li>Where the clouds are: a NASA satellite picture of this sea from ${date(m.sky, DAY)}. It is a daytime picture and we show it as night. The height of the clouds, their fine shape and the light on them are ours. We opened the clouds over the drift, or some would have covered it.</li>
-        <li>The Sun, Moon, Venus and stars stand where they stood over that place at the hour we play.</li>
-        <li>The waves are ${m.sea.wave_height} m high because the wave model gives that for this place and morning.</li>
-      </ul>
-      <h2>Model</h2>
-      <ul>
-        <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data for those 24 hours, with random errors sized on 55 other buoys. Where it is brighter, more runs end. Nothing else shapes it.</li>
-        <li>This is a test on a day that was already past. It was not a prediction made in advance.</li>
-        <li>Both searches are calculated. Nobody sailed them. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
-        <li>The app comes within 2 km after ${a.app.reachKm?.toFixed(0) ?? 'no'} km. A search around the last seen point never gets closer than ${km(a.aroundLastSeen.closestKm)}.</li>
-        <li>The test assumes the target holds still while you search. A real one would not.</li>
-      </ul>
-      <h2>Story</h2>
-      <ul>
-        <li>Both boats and the lamp. The buoy you see on the water is drawn from the general shape of such buoys. The photograph shows two real ones of that kind, not this one (<a href="https://www.climate.gov/news-features/climate-tech/doing-their-part-drifter-buoys-provide-ground-truth-climate-data" rel="noopener">NOAA Climate.gov</a>, courtesy NOAA Atlantic Oceanographic and Meteorological Laboratory).</li>
-        <li>The hour. The buoy's 24 hours ended at ${date(m.end, { hour: '2-digit', minute: '2-digit' })} UTC, before dawn at that place. We play the missing boat's day ${SHIFT_H} hour later than the data and the end of the app's search about two hours later, so that both searches happen in the morning and the Sun comes up while you watch.</li>
-        <li>The skies at sea level are photographs of other places, turned so that the Sun stands at its real bearing. The wind was light that morning, ${m.sea.wind_speed_ms.toFixed(1)} m/s. We drew more whitecaps than that, without changing the height of the waves.</li>
-      </ul>
-      <p>This buoy was chosen to tell the story. The model does not always do this well. This is a student project and has never been tested on a real missing boat.</p>
-      <p>Data: NOAA OSMC drifting buoys. Currents, waves and wind: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>), currents from the MeteoFrance SMOC model. Stars: <a href="https://codeberg.org/astronexus/hyg" rel="noopener">HYG database</a> by David Nash (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">CC BY-SA 4.0</a>). Skies: <a href="https://polyhaven.com/" rel="noopener">Poly Haven</a> (CC0). We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
-      <button type="button">Close</button>`;
+    d.innerHTML = notes(this.answer, { ...this.meta, shiftH: SHIFT_H });
     d.querySelector('button')!.addEventListener('click', () => d.close());
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   }
