@@ -6,7 +6,7 @@ import { cloudStats, simulateCloudCpu } from './model/cloud.ts';
 import { TANK_KM } from './model/track.ts';
 import { Boat } from './render/boat.ts';
 import { Buoy } from './render/buoy.ts';
-import { Glow, Strips, Track } from './render/marks.ts';
+import { Glow, Specks, Strips, Track } from './render/marks.ts';
 import { PhotoSky, SKY_NAMES, type SkyName } from './render/photo.ts';
 import { QUALITY, World } from './render/world.ts';
 import { solve } from './story/answer.ts';
@@ -61,14 +61,18 @@ const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225)
 const few = simulateCloudCpu(answer.prepared, 4000, 7, cloud.steps);
 const stats = Array.from({ length: cloud.steps + 1 }, (_, k) => cloudStats(few, 4000, k * 8000));
 const glow = new Glow(cloud, stats, (h) => ({ xy: readCloudLayer(world.renderer, cloud, h), stride: 2 }));
-const reveal = new Reveal(answer, TANK_KM, stage.under);
+// Look v5 waits for a decision: ?look=5 shows it in two shots, without it the film is as it was.
+const v5 = q.get('look') === '5';
+const reveal = new Reveal(answer, TANK_KM, stage.under, v5);
+const specks = v5 ? new Specks(cloud, world.origin, world.res, world.above.u) : null;
 const line = (c: Vector3): Track => new Track(world.origin, world.res, c);
 const parts = {
-  world, boat, float, answer, reveal, glow, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0, stage.shiftH), stage,
+  world, boat, float, answer, reveal, glow, specks, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0, stage.shiftH), stage,
   judge: line(COLD), planned: line(COLD), app: line(COLD), strips: null as unknown as Strips,
 };
 parts.strips = new Strips([parts.judge, parts.app]);
 world.marks.add(parts.planned.mesh);
+if (specks) world.marks.add(specks.mesh);
 
 const tale = new Story(parts);
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;

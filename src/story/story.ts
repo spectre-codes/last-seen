@@ -5,7 +5,7 @@ import type { Boat } from '../render/boat.ts';
 import type { Buoy } from '../render/buoy.ts';
 import { BOAT_META } from '../render/boat.ts';
 import type { Point } from '../render/grade.ts';
-import type { Glow, Strips, Track } from '../render/marks.ts';
+import type { Glow, Specks, Strips, Track } from '../render/marks.ts';
 import type { AboveLight } from '../render/above.ts';
 import type { Shot, World } from '../render/world.ts';
 import { TANK_KM, smoothDrawn, truncatePolyline, type Pt, type RoutePt } from '../model/track.ts';
@@ -34,6 +34,8 @@ export interface Parts {
   world: World; boat: Boat; float: Buoy; daylight: Daylight; answer: Answer; reveal: Reveal; stage: Stage;
   /** The visitor's route, the part of it still to come, and the app's route. Only the second is ever drawn as a line. */
   judge: Track; planned: Track; app: Track; glow: Glow; strips: Strips;
+  /** Look v5: the runs as single lights. Without it the film keeps the soft glow throughout. */
+  specks: Specks | null;
 }
 
 /** What the page (text, sound) needs to know each frame. */
@@ -62,13 +64,17 @@ const SUN = { search: 5.4, dead: 7.5, end: 3.2 };
 const lift = (keys: readonly (readonly [number, number])[]): ((t: number) => number) => curve(keys.map(([t, m]) => [t, Math.log(m)]));
 const riseAlt = lift([[0, 1.9], [0.8, 3.4], [1.6, 16], [2.3, 130], [2.9, 1_000], [3.35, 5_500], [3.8, 13_500], [RISE_S + 0.5, 21_000]]);
 /** Between these heights, m, the picture passes from the sea close by to the view from above. */
-const HANDOVER = [3_000, 9_500] as const;
+const HANDOVER: Span = [3_000, 9_500];
 
+type Span = readonly [number, number];
 /** The missing boat's day, in seconds: its end, and when night has come. */
 const LOST = { end: 15.0, night: 9.3 } as const;
 const DIVE_S = 5.0;
 /** The fall, as shares of the height it starts from in the first half, then metres. */
-const fall = (from: number): ((t: number) => number) => lift([[0, from], [1.3, from * 0.78], [2.3, from * 0.42], [3.0, 3_800], [3.5, 520], [4.2, 18], [DIVE_S, 1.2]]);
+const fall = (from: number): ((t: number) => number) => lift([[0, from], [1.3, from * 0.78], [2.3, from * 0.42], [3.0, Math.min(3_800, from * 0.2)], [3.5, Math.min(520, from * 0.05)], [4.2, 18], [DIVE_S, 1.2]]);
+
+/** Look v5, "It was here": km across at the find, degrees down to it, how far from the middle it stands (left is minus), and the tilt up. */
+const LOW = { wide: 16, down: 14.8, side: 0.09, raise: 3.9 } as const;
 
 const aspect = (w: World): number => w.camera.aspect;
 
@@ -258,7 +264,7 @@ export class Story {
     if (float.on) float.float(w.ocean, this.time, dt);
     this.cam = this.camera(dt);
     // During the match cut two cameras run at once: on the boat, and far above it.
-    let [low, high, mix] = [this.cam, this.cam, this.phase === 'opening' || this.phase === 'dead' || this.phase === 'lost' || this.phase === 'end' ? 0 : smooth(Math.log(HANDOVER[0]), Math.log(HANDOVER[1]), Math.log(Math.max(this.cam.alt, 1)))];
+    let [low, high, mix] = [this.cam, this.cam, this.phase === 'opening' || this.phase === 'dead' || this.phase === 'lost' || this.phase === 'end' ? 0 : this.phase === 'above' ? 1 : smooth(Math.log(this.handover[0]), Math.log(this.handover[1]), Math.log(Math.max(this.cam.alt, 1)))];
     if (this.phase === 'above' && this.t < DISSOLVE_S) {
       low = this.lost(LOST.end + this.t, dt);
       this.pin(this.cam, this.lampAt(low));
@@ -496,6 +502,17 @@ export class Story {
     this.turned.pitch = cam.pitch - p0;
   }
 
+  /** Look v5 ends 5 km above the find. After a miss the view stays wide, to show how far off the search was. */
+  private get close(): boolean { return this.p.specks !== null && this.p.answer.app.found; }
+  /** The last dive may start below the usual heights for changing the picture. Then it changes on the way down. */
+  private get handover(): Span { return this.phase === 'dive' && this.close ? [900, 4_000] : HANDOVER; }
+  /** Look v5, 0..1: while the page asks where you would look, and again when the real position shows. */
+  private lookFive(t: number): number {
+    if (!this.p.specks) return 0;
+    const { at } = this.p.reveal;
+    return Math.max(smooth(at.ask - 0.5, at.ask + 0.6, t) * (1 - smooth(at.app - 0.3, at.app + 1.4, t)), smooth(at.stop - 0.2, at.marker + 0.4, t));
+  }
+
   /** Width (km) of the part of the glow that can be seen. */
   private get glowKm(): number {
     const { std } = this.p.glow.spread(24);
@@ -515,6 +532,7 @@ export class Story {
     // Wide enough for the whole glow, which fills about 60% of the width, and slowly closer.
     const full = this.glowKm * lerp(1.22, 1.10, smooth(at.grown - 0.6, at.app, k));
     const wide = lerp(lerp(lerp(D * 0.46, full, out), D * 1.24, near), answer.app.found ? D * 0.50 : 1.9 * this.offKm, last);
+    const low = this.close ? last : 0;
     const boat = this.wayPoint(reveal.beat(t).appKm);
     const mid = lerp(0.60, 0.80, smooth(at.grown - 0.6, at.app, k));
     let f: Pt = [P[0] * lerp(0.02, mid, out), P[1] * lerp(0.02, mid, out)];
@@ -525,8 +543,10 @@ export class Story {
     f = [lerp(f[0], shown[0], last), lerp(f[1], shown[1], last)];
     // While the app searches, the view turns towards the side the day comes from.
     const turn = this.p.stage.turn * RAD * smooth(at.app - 0.5, at.marker + 1.5, t);
-    const down = lerp(lerp(lerp(17, 18.5, out), 19.5, near), 25, last);
-    const cam = this.over(f, wide, this.p.stage.drift * RAD + turn + 0.010 * glide, down, LENS, lerp(0.02, 0.0, near), lerp(lerp(lerp(0, 2.4, out), 4.6, near), 0, last));
+    const down = lerp(lerp(lerp(17, 18.5, out), 19.5, near), this.close ? LOW.down : 25, last);
+    // Look v5 ends looking along the way the boat came, so that the water it has searched lies in front of the find.
+    const heading = lerpAngle(this.p.stage.drift * RAD + turn + 0.010 * glide, Math.atan2(P[0], P[1]) - 5 * RAD, low);
+    const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide, heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
     // Let go of the lamp's place in the picture slowly, once it moves.
     const hold = t < DISSOLVE_S ? 0 : 1 - smooth(DISSOLVE_S, at.grown - 1, t);
     return { ...cam, heading: cam.heading + this.turned.heading * hold, pitch: cam.pitch + this.turned.pitch * hold };
@@ -562,7 +582,9 @@ export class Story {
     // After a miss the view starts between the search and the truth, and moves over while it looks up.
     const [sx, sy] = this.shown();
     const over = smooth(0, 2.2, t);
-    const cam = this.overAt([lerp(sx, truth[0], over), lerp(sy, truth[1], over)], Math.exp(la), lerpAngle(this.from.heading, end.heading, smooth(0.0, 2.6, t)), lerp(-this.from.pitch / RAD, 14.5, look), lerp(LENS, end.fov, smooth(0.4, 3.6, t)), lerp(0, 4.5, look));
+    const h = lerpAngle(this.from.heading, end.heading, smooth(0.0, 2.6, t));
+    const cam = this.overAt([lerp(sx, truth[0], over), lerp(sy, truth[1], over)], Math.exp(la), h, lerp(this.close ? LOW.down : -this.from.pitch / RAD, 14.5, look), lerp(LENS, end.fov, smooth(0.4, 3.6, t)), lerp(this.close ? LOW.raise : 0, 4.5, look));
+    if (this.close) { const s = LOW.side * LOW.wide * (1 - look); cam.x -= Math.cos(h) * s; cam.y += Math.sin(h) * s; }
     return between(cam, end, smooth(Math.log(60), Math.log(1.5), la));
   }
 
@@ -590,6 +612,8 @@ export class Story {
     const P = answer.predicted;
     const flicker = 1 + 0.05 * Math.sin(this.time * 9.1) + 0.04 * Math.sin(this.time * 23.7);
     const own = b ? 0 : 1;
+    const five = b ? this.lookFive(t) : 0;
+    if (this.p.specks) this.light5(this.p.specks, five, t);
     let [strength, lampI, lamp]: [number, number, Pt] = [0, 0, [0, 0]];
     if (b) {
       const step = (b.hour / answer.hours) * 24;
@@ -601,6 +625,7 @@ export class Story {
       }
       // Two lights on the water at once would fight: the glow steps back while the app works, and again for the find.
       strength = b.glow * lerp(1.35, 1, smooth(at.drift + 1, at.grown, t)) * lerp(1, 0.55, smooth(at.app - 0.4, at.app + 3, t)) * lerp(1, 0.32, smooth(at.stop + 0.3, at.marker + 0.6, t));
+      if (five > 0) strength = lerp(strength, b.glow * lerp(1, 0.46, smooth(at.stop - 0.2, at.marker + 0.6, t)) * (this.phase === 'dive' ? 1 - 0.7 * smooth(0.1, 0.5, this.t / DIVE_S) : 1), five);
       lamp = b.marker > 0 ? answer.truth : this.leadAt(b.hour);
       lampI = flicker * (b.marker > 0 ? 1.15 * b.marker : b.light);
     }
@@ -614,10 +639,19 @@ export class Story {
     const rising = this.phase === 'dive' ? this.t / DIVE_S : 0;
     const leaving = this.phase === 'rise' ? 1 - smooth(3.0, RISE_S, this.t) : 0;
     return {
-      glow: strength, lamp, lampI, boat: [0, 0], boatI: 0, own, pool: this.pan, cut: [1, 1],
+      glow: strength, lamp, lampI, boat: [0, 0], boatI: 0, own, pool: this.pan, cut: [1, 1], look: five,
       dawn: b ? lerp(b.dawn, 0.95, smooth(0, 0.5, rising)) : lerp(0.34, 0.75, leaving), sunrise: b ? smooth(0.0, 0.42, rising) : leaving * 0.4,
       gap: b ? [0, 0, ...this.opened(t)] : [...this.pan, ...this.pan], gapSize: b ? [answer.legKm * 0.15, answer.legKm * 0.40] : [13, 27],
     };
+  }
+
+  /** The runs as single lights: all of them in the two shots of look v5, a few dim ones while the app searches. */
+  private light5(s: Specks, five: number, t: number): void {
+    const { at } = this.p.reveal;
+    const few = this.phase === 'above' ? smooth(at.app - 0.3, at.app + 1.4, t) * 0.03 : 0;
+    s.u.uMany.value = Math.max(few, five >= 0.999 ? 1.02 : five * five);
+    s.u.uGain.value = lerp(0.6, lerp(1.9, 1.25, smooth(at.stop - 0.2, at.marker + 0.6, t)), five) * (this.phase === 'dive' ? 1 - smooth(0.1, 0.5, this.t / DIVE_S) : 1);
+    s.mesh.visible = (this.phase === 'above' || this.phase === 'dive') && s.u.uMany.value > 0 && s.u.uGain.value > 0;
   }
 
   /** The clouds are opened from the last seen point to here: to the model's answer, and after a miss on to the truth. */
@@ -652,7 +686,7 @@ export class Story {
       w.look(this.cam);
       put(0, ...answer.truth, 0, 1.15 * smooth(120, 1_600, this.cam.alt) * flicker, 1);
       const a = this.p.app.at(b!.appKm);
-      put(1, a.x, a.y, 0, smooth(1_500, 9_000, this.cam.alt));
+      put(1, a.x, a.y, 0, this.close ? smooth(700, 3_600, this.cam.alt) : smooth(1_500, 9_000, this.cam.alt));
     } else if (this.phase === 'rise' || this.phase === 'run' || this.phase === 'plan') {
       // Your boat, once it is too small to be seen as a boat.
       w.look(this.cam);

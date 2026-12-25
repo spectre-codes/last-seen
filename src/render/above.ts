@@ -11,7 +11,7 @@ const KM_PER_M = 1e-3;
 const COMMON = /* glsl */ `
 precision highp sampler3D;
 uniform vec3 uCam, uF, uR, uU; uniform vec2 uRes; uniform float uTan, uTime, uGlow, uLampI, uOwn, uDawn, uSunrise;
-uniform vec2 uLamp, uDawnDir;
+uniform vec2 uLamp, uDawnDir; uniform float uLook;   // 0: soft teal glow; 1: look v5, every run a speck on blue water
 uniform sampler3D uN3; uniform sampler2D uN2, uDrift, uNear, uWide;
 uniform vec4 uDriftAt;            // middle of the counting grid (km), 1 / its width, 1 / the count in its fullest cell
 uniform vec4 uNearAt, uWideAt;    // the two satellite pictures: middle (km), 1 / width, 1 / height
@@ -60,7 +60,8 @@ float topo(vec2 p, float pl) {
   float h = clamp(cv * 1.25 - 0.20 + n * (0.50 + 0.75 * cv), 0.0, 1.0);
   // A small cloud is a low one with a round top: its sides follow a circle, so that no top ends in a point.
   float cap = mix(0.12, 0.70, smoothstep(0.16, 0.85, cv)), x = min(h / cap, 1.0), low = cap * sqrt(x * (2.0 - x));
-  return mix(low, h * (1.45 - 0.45 * h) * 0.92, smoothstep(0.55, 0.95, cv));
+  // For the last shot, 5 km up, the clouds are drawn flatter so that the horizon stays open.
+  return mix(low, h * (1.45 - 0.45 * h) * 0.92, smoothstep(0.55, 0.95, cv)) * mix(1.0, mix(0.42, 1.0, smoothstep(5.0, 18.0, uCam.z)), uLook);
 }
 float den(vec3 p, float h, float pl, out float tp) {
   float hh = (h - B0) / TH; tp = 0.0; if (hh < 0.0 || hh > 1.0) return 0.0;
@@ -99,7 +100,7 @@ void main() {
       float lee = clamp((tp - topo(p.xy + uDawnDir * 1.3, pl)) * 2.2, 0.0, 1.0);
       L += uDawn * vec3(0.070, 0.080, 0.092) * lee * (0.2 + hh);
       L += uSunrise * vec3(0.20, 0.095, 0.045) * lee * (0.2 + hh);
-      L += TEAL * uGlow * 0.10 * dens(p.xy) * exp(-hh * 4.0);
+      L += mix(TEAL * 0.10, vec3(0.12, 0.42, 0.72) * 0.045, uLook) * uGlow * dens(p.xy) * exp(-hh * 4.0);
       float ld = length(p - vec3(uLamp, 0.05)); L += WARM * uLampI * 0.05 / (1.0 + ld * ld * 2.0);
       float al = 1.0 - exp(-q * dt * 2.6); C += T * al * L; T *= 1.0 - al; if (T < 0.02) break;
     }
@@ -148,9 +149,13 @@ void main() {
     if (uGlow > 0.0) {
       // The glow. Brightness only from the count; the runs that end in searched water are taken out of it.
       float g = dens(p);
-      if (g > 0.002) { float b = pow(g, 1.35); vec3 gc = mix(vec3(0.020, 0.13, 0.20), TEAL, smoothstep(0.0, 0.7, b)); C += gc * b * (1.0 + 3.0 * rel) * uGlow * 0.115 * left_.y; }
+      if (g > 0.002) { float b = pow(g, 1.35); vec3 gc = mix(vec3(0.020, 0.13, 0.20), TEAL, smoothstep(0.0, 0.7, b)) * 0.115 * (1.0 + 3.0 * rel), bc = mix(vec3(0.008, 0.050, 0.140), vec3(0.045, 0.200, 0.330), smoothstep(0.0, 0.8, b)) * 0.122 * (1.0 + 6.0 * rel); C += mix(gc, bc, uLook) * b * uGlow * left_.y; }
     }
     vec2 l = p - uLamp; float ld = dot(l, l); C += WARM * uLampI * (0.050 / (1.0 + ld * 14.0) + 0.0042 / (1.0 + ld * 0.7)) * (1.0 + 6.0 * rel);
+    if (uLook > 0.0) {   // the lamp's broken reflection, towards the eye
+      vec2 dv = normalize(uCam.xy - uLamp), lp = p - uLamp; float al = dot(lp, dv), pe = dot(lp, vec2(-dv.y, dv.x));
+      C += WARM * uLampI * uLook * 0.055 * smoothstep(-0.1, 0.25, al) * exp(-max(al, 0.0) / 1.7) * exp(-pe * pe / (0.03 + 0.05 * max(al, 0.0))) * max(0.0, 0.35 + 13.0 * rel);
+    }
     float hz = 1.0 - exp(-pow(t / 470.0, 1.7)); C = mix(C, haze(d), hz);
   } else {
     float e = (asin(d.z) + acos(RE / (RE + uCam.z))) * 57.2958; e = max(e, 0.0);
@@ -257,6 +262,7 @@ export interface AboveLight {
   /** The search boat's small cold light. */ boat: readonly [number, number]; boatI: number;
   /** The even light on the water in the visitor's own search, and where it is centred. */ own: number; pool: readonly [number, number];
   /** How much of the visitor's and of the app's searched water shows. */ cut: readonly [number, number];
+  /** 0: the soft glow; 1: look v5, where every run is a speck of light. */ look?: number;
   /** First light at the horizon, cold. */ dawn: number;
   /** The Sun about to come up: the one warm sky in the film. */ sunrise: number;
   /** Where the clouds are opened so that the water can be seen: from, to, and how far round that line, km. */
@@ -283,7 +289,7 @@ export class Above {
       uTime: uni(0), uGlow: uni(0), uLampI: uni(0), uOwn: uni(0), uDawn: uni(0), uLamp: uni(new THREE.Vector2()), uDawnDir: uni(new THREE.Vector2(1, 0)),
       uN2: uni(noise2(512)), uN3: uni(noise3(64)), uDrift: uni(null), uDriftAt: uni(new THREE.Vector4()), uNear: uni(sat.near), uWide: uni(sat.wide), uNearAt: uni(sat.nearAt), uWideAt: uni(sat.wideAt),
       uGap: uni(new THREE.Vector4()), uGapSize: uni(new THREE.Vector2(10, 20)), uSteps: uni(150), uCl: uni(this.cloud.texture), uClRes: uni(new THREE.Vector2()),
-      uSearched: uni(null), uSearchedAt: uni(new THREE.Vector3()), uCut: uni(new THREE.Vector2()), uPool: uni(new THREE.Vector2()), uSunrise: uni(0),
+      uSearched: uni(null), uSearchedAt: uni(new THREE.Vector3()), uCut: uni(new THREE.Vector2()), uPool: uni(new THREE.Vector2()), uSunrise: uni(0), uLook: uni(0),
       uW0: uni(null), uW1: uni(null), uTile: uni(new THREE.Vector4()), uPatchKm: uni(new THREE.Vector4()),
     };
     this.clouds = new Pass(CLOUDS, this.u);
@@ -342,6 +348,7 @@ export class Above {
     u.uCut.value.set(...l.cut);
     u.uDawn.value = l.dawn;
     u.uSunrise.value = l.sunrise;
+    u.uLook.value = l.look ?? 0;
     u.uGap.value.set(...l.gap);
     u.uGapSize.value.set(...l.gapSize);
     u.uClRes.value.set(this.cloud.width, this.cloud.height);

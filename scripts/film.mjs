@@ -32,7 +32,7 @@ for (const { ph, t } of marks) {
     }
     return 'gave up';
   }, [ph, t, how]);
-  await p.waitForTimeout(ph === 'end' || ph === 'opening' || ph === 'plan' ? 950 : 300);
+  await p.waitForTimeout(process.env.STILL ? 1400 : ph === 'end' || ph === 'opening' || ph === 'plan' ? 950 : 300);
   await p.evaluate(() => window.frame(0.001));
   const f = `${dir}/${String(i++).padStart(2, '0')}_${ph}_${t}.png`;
   await p.screenshot({ path: f });
