@@ -113,7 +113,13 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #proof thead button[aria-pressed=true] { color: var(--lost); }
 #proof #one { min-height: 2.6em; }
 #proof #rerun + .fine { margin-top: 0.25em; }
-@media (max-height: 720px) and (min-width: 701px) { .panel { font-size: 13.5px; line-height: 1.22; width: min(42vw, 47em); } .panel h2 { font-size: 1.5em; margin-bottom: 0.5em; } .panel p { margin-top: 0.6em; } #proof .by th { padding-top: 0.6em; } }
+/* As wide as the other panels, with room for its scroll bar beside the words. */
+#proof { overflow: auto; overscroll-behavior: contain; box-sizing: border-box; width: calc(min(38vw, 47em) + 24px); margin-left: -6px; padding: 0 6px; top: var(--edge); transform: none; max-height: calc(100vh - 1.35 * var(--edge)); scrollbar-width: thin; scrollbar-color: rgb(237 243 243 / 0.3) transparent; }
+#proof #big { margin-top: 0.8em; padding-top: 0.75em; border-top: 1px solid rgb(237 243 243 / 0.24); }
+#proof #big table { margin-top: 0.9em; }
+#proof #big th[scope=col], #proof #big td { padding-left: 0.6em; }
+#proof #big thead td { padding-left: 0; }
+@media (max-height: 720px) and (min-width: 701px) { .panel { font-size: 13.5px; line-height: 1.22; width: min(42vw, 47em); } .panel h2 { font-size: 1.5em; margin-bottom: 0.5em; } .panel p { margin-top: 0.6em; } #proof .by th { padding-top: 0.6em; } #proof { width: calc(min(42vw, 47em) + 24px); } }
 /* The search tool. */
 #chart { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: crosshair; }
 #chart[hidden] { display: none; }
@@ -224,6 +230,7 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
   #photo { width: 56vw; top: 22vh; }
   .panel { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 60vh; overflow: auto; padding: 1.6em var(--edge) calc(56px + env(safe-area-inset-bottom)); font-size: 14.5px; background: linear-gradient(transparent, rgb(3 8 13 / 0.78) 8%); }
   .panel h2 { font-size: 1.35em; }
+  #proof { top: auto; max-height: 60vh; width: auto; margin-left: 0; padding: 1.6em var(--edge) calc(56px + env(safe-area-inset-bottom)); }
   body:has(.panel:not(.off)) #corner { display: none; }
   #call { font-size: 12.5px; }
   [data-room=search] #tag { top: 5.2em; }

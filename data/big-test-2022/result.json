@@ -1,0 +1,80 @@
+{
+ "commit": "ea4878aeb247119c86e4b82cbd5a97e731d75ed0",
+ "date": "2026-12-25T19:33:47.964Z",
+ "sha256_currents_unpacked": "e7447eecb88c21e42d9088c30ebf8d7a8f2164317165324cc512e452e87356d4",
+ "settings": {
+  "tank_km": 120,
+  "sight_km": 2,
+  "spacing_km": 4,
+  "hours": 24,
+  "current_factor": 1.15,
+  "steps": 48
+ },
+ "cases": 23338,
+ "buoys": 759,
+ "last_seen": {
+  "found": 7134,
+  "percent": 30.5682
+ },
+ "app": {
+  "found": 11677,
+  "percent": 50.0343
+ },
+ "both": 4208,
+ "only_app": 7469,
+ "only_last_seen": 2926,
+ "neither": 8735,
+ "gain": {
+  "points": 19.4661,
+  "from": 17.7175,
+  "to": 21.2229,
+  "draws": 4000,
+  "seed": 2022,
+  "how": "whole buoys drawn with replacement, all drifts of a buoy together, 2.5th and 97.5th percentile"
+ },
+ "median_miss_km": {
+  "stayed": 17.3598,
+  "app": 11.9151
+ },
+ "by_true_drift": [
+  {
+   "name": "Under 10 km",
+   "cases": 5333,
+   "last_seen": 5236,
+   "app": 3213
+  },
+  {
+   "name": "10 to 20 km",
+   "cases": 8348,
+   "last_seen": 1898,
+   "app": 4516
+  },
+  {
+   "name": "20 to 40 km",
+   "cases": 7860,
+   "last_seen": 0,
+   "app": 3571
+  },
+  {
+   "name": "40 km and over",
+   "cases": 1797,
+   "last_seen": 0,
+   "app": 377
+  }
+ ],
+ "refused": [],
+ "hardest": {
+  "dropped": 391,
+  "last_seen_finds_of_them": 246,
+  "cases": 23729,
+  "last_seen": {
+   "found": 7380,
+   "percent": 31.1012
+  },
+  "app": {
+   "found": 11677,
+   "percent": 49.2098
+  },
+  "points": 18.1086
+ }
+}

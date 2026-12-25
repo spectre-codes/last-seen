@@ -2,6 +2,7 @@
 import { stageOf } from '../story/stages.ts';
 import { roomLinks } from '../story/rooms.ts';
 import { words } from '../story/words.ts';
+import { BIG_DRIFTS, bigSection } from './big.ts';
 import { LIGHTS, TANK_KM, farthest, found, table, type Light, type Row, type Search } from './field.ts';
 import type { Rerun } from './rerun.ts';
 import { AT, type ProofTale } from './tale.ts';
@@ -16,6 +17,8 @@ export class ProofPage {
   private built = false;
   private told: number | null | undefined;
   private readonly name: HTMLElement;
+  /** Whether the part about 2022 is what is being read: its heading has passed the middle of the panel. */
+  private reading2022 = false;
 
   constructor(private readonly proof: ProofTale) {
     this.name = document.createElement('div');
@@ -40,7 +43,7 @@ export class ProofPage {
     words.say(this.line(t));
     words.number(...this.number(t));
     const [real, both] = [`<b>Real data:</b> ${all} NOAA buoys, where each one drifted`, '<b>Calculated:</b> both searches, no boat went out'];
-    words.tag(t < AT.first ? real : t < AT.left ? both : t < AT.rest ? real : `${real}\n${both}`);
+    words.tag(t < AT.first ? real : t < AT.left ? both : t < AT.rest ? real : this.reading2022 ? `<b>Real data:</b> ${BIG_DRIFTS} drifts of NOAA buoys in 2022\n${both}` : `${real}\n${both}`);
     words.acts('', () => []);
     const rest = t > AT.rest + 0.8;
     if (rest && !this.built) this.build();
@@ -98,7 +101,10 @@ export class ProofPage {
       <p id="one" aria-live="polite"></p>
       <p id="rerun" class="fine">Running all ${all} again on this device.</p>
       <p class="fine">The model was tuned on 55 other buoys, never on these. ${outside.length ? `${outside.length} lie outside this picture, up to ${farthest(outside).toFixed(1)} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''}</p>
-      <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('proof')}`;
+      <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>
+      ${bigSection()}${roomLinks('proof')}`;
+    box.scrollTop = 0;
+    box.onscroll = () => { this.reading2022 = $('big').offsetTop - box.scrollTop < box.clientHeight / 2; };
     this.rerun();
     const pressed = (): void => {
       box.querySelectorAll<HTMLElement>('[data-search]').forEach((e) => e.setAttribute('aria-pressed', String(+e.dataset.search! === p.search)));

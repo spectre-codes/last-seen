@@ -1,4 +1,5 @@
 // The scene with the 173 lights: what it says is what it shows, and what it shows is the test table.
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 interface Win { frame(dt: number, draw?: boolean): void; lastSeen: { proof: { t: number; picked: number | null; lights: { lit: Float32Array }; world: { toScreen(x: number, y: number): { x: number; y: number } | null } } } }
@@ -42,6 +43,8 @@ test('told once: 55, then 79, then what is lost, and as many lights burn as the 
 for (const [name, viewport] of [['a small laptop', { width: 1366, height: 650 }], ['a phone', { width: 390, height: 844 }]] as const) {
   test(`at rest, ${name}: the table, the two searches, a group, one buoy, and nothing cut off`, async ({ page }) => {
     await page.setViewportSize(viewport);
+    const asked: string[] = [];
+    page.on('request', (q) => asked.push(q.url()));
     await open(page);
     await until(page, 5);
     await page.getByRole('button', { name: 'Skip to the answer' }).click();
@@ -72,6 +75,17 @@ for (const [name, viewport] of [['a small laptop', { width: 1366, height: 650 }]
     expect(cut.inside).toBe(true);
     expect(cut.wide).toBeLessThanOrEqual(1);
     if (!cut.scrolls) expect(cut.over).toBeLessThanOrEqual(1);
+    // Under it the drifts of 2022, as the result file has them. On a laptop the 173 fit without scrolling and the next heading shows.
+    const r = JSON.parse(readFileSync('data/big-test-2022/result.json', 'utf8')) as { cases: number; last_seen: { found: number }; app: { found: number }; by_true_drift: { name: string; cases: number; last_seen: number; app: number }[] };
+    const n = (v: number): string => v.toLocaleString('en-US');
+    expect(await box.locator('#big tbody tr:not(.by)').evaluateAll((e) => e.map((t) => [...t.children].map((c) => (c as HTMLElement).innerText.trim()).join(' ')))).toEqual([['All', n(r.cases), n(r.last_seen.found), n(r.app.found)].join(' '), ...r.by_true_drift.map((b) => [b.name, n(b.cases), n(b.last_seen), n(b.app)].join(' '))]);
+    const light = await box.locator('#big td.more, table:first-of-type tbody td.more').evaluateAll((e) => [...new Set(e.map((c) => { const s = getComputedStyle(c); return [s.fontSize, s.color, s.fontWeight].join(); }))]);
+    expect(light).toHaveLength(1);
+    await box.evaluate((e) => { e.scrollTop = 0; });
+    if (viewport.width > 700) { await expect(page.locator('#proof [data-go=again]')).toBeInViewport({ ratio: 1 }); await expect(page.locator('#big-title')).toBeInViewport({ ratio: 0.5 }); }
+    await page.locator('#proof .rooms a').last().scrollIntoViewIfNeeded();
+    await expect(page.locator('#proof .rooms a').last()).toBeInViewport({ ratio: 1 });
+    expect(asked.filter((u) => /i8\.gz|\.csv/.test(u))).toEqual([]);
     expect(problems).toEqual([]);
   });
 }

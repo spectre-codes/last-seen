@@ -1,6 +1,6 @@
 # Last Seen
 
-[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 72 unit tests and 44 browser tests
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 79 unit tests and 44 browser tests
 
 **Two minutes for a judge**
 
@@ -89,7 +89,7 @@ npm test            # the model against the reference results on all 173 buoys, 
 npm run test:gpu    # in Google Chrome: the picture, the numbers on it, and every part played by mouse, touch and keyboard
 ```
 
-To check the results without the app: `reference/` holds the original Python evaluation and `data/` the buoy data it runs on. `node scripts/compass_sim.ts` repeats the simulation of compass against GPS.
+To check the results without the app: `reference/` holds the original Python evaluation and `data/` the buoy data it runs on. `node scripts/compass_sim.ts` repeats the simulation of compass against GPS. `node scripts/big_test_2022.ts` repeats the test on the drifts of 2022 from the files in `data/big-test-2022/`, after it has checked itself on the 173.
 
 `SEALED_LOCAL=1 npm run dev` reads the sealed rounds from a copy of `last-seen-sealed` next to this folder. The page then says "Local copy, for development".
 

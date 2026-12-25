@@ -50,6 +50,7 @@ const visit = async ([w, h], [name, hash]) => {
   const where = `${name} ${w}x${h}`;
   page.on('pageerror', (e) => say(where, e.message));
   page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('raw.githubusercontent.com') && !r.url().endsWith('favicon.ico')) say(where, `${r.status()} ${r.url()}`); });
+  page.on('request', (q) => { if (/i8\.gz|\.csv/.test(q.url())) say(where, `loads ${q.url()}`); });
   await page.goto(`${url}?step&quality=low${hash}`);
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes', null, { timeout: 60000 });
   const shots = !hash || name === 'pacific' || name === 'atlantic' ? [['opening', 8.5], ['above', 18], ['end', 3], ['end', 8]] : hash.startsWith('#/beat') ? [['look', 0], ['rest', 0]] : [['rest', 0]];
@@ -69,7 +70,15 @@ const visit = async ([w, h], [name, hash]) => {
     await page.waitForTimeout(700);
     const r = await page.evaluate(look);
     r.wrong.forEach((x) => say(`${where} ${phase} ${t}`, x));
-    if (r.scrolls && !phone) say(where, 'the panel has to be scrolled');
+    if (name === 'proof') {
+      // The 173 fit without scrolling and the heading of 2022 shows under them. The rest is reached by scrolling.
+      const see = await page.evaluate(() => { const box = document.querySelector('#proof').getBoundingClientRect(); return ['[data-go=again]', '#big-title'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return b.top >= box.top && b.top + b.height * 0.6 <= box.bottom; }); });
+      if (!phone && see.includes(false)) say(where, `the 173 or the next heading lie below the edge (${see})`);
+      await page.screenshot({ path: `${out}/${w}_${name}_top.png` });
+      await page.evaluate(() => { const e = document.querySelector('#proof'); e.scrollTop = document.querySelector('#big').offsetTop - 8; });
+      await page.screenshot({ path: `${out}/${w}_${name}_2022.png` });
+      await page.evaluate(() => { const e = document.querySelector('#proof'); e.scrollTop = 1e6; });
+    } else if (r.scrolls && !phone) say(where, 'the panel has to be scrolled');
     if (!r.count) say(where, 'no words on the page');
     await page.screenshot({ path: `${out}/${w}_${name}_${phase}${t}.png` });
   }

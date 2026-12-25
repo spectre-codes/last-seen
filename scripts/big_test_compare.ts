@@ -1,3 +1,4 @@
+// About the old big test in data/big-test/, which used a rewrite of the app. The app's own run is big_test_2022.ts.
 // Does the "app" column of the big test come from the same model as this app? It feeds the currents of the 24 reference
 // cases to our drift model with its locked settings and compares with app_dx_km / app_dy_km in test_points.csv.
 //   node scripts/big_test_compare.ts        Allowed: 0.05 km. Result on 25 Dec 2026: none of the 24 agrees.
