@@ -3,7 +3,7 @@ import { words } from '../story/words.ts';
 import { roomLinks } from '../story/rooms.ts';
 import { clock, later, zone } from '../search/words.ts';
 import { LOCAL, NoRounds, REPO, load, type Sealed, type Sheet } from './data.ts';
-import type { Rounds } from './scene.ts';
+import type { RoundsTale } from './tale.ts';
 import type { Pt } from '../model/track.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -27,7 +27,7 @@ export class SealedPage {
   private mine: Guess | null = null;
   private readonly labels: HTMLElement[];
 
-  constructor(private readonly scene: Rounds) {
+  constructor(private readonly scene: RoundsTale) {
     this.labels = [0, 1, 2].map(() => { const e = document.createElement('div'); e.className = 'label'; e.style.opacity = '0'; $('labels').append(e); return e; });
   }
 
@@ -83,7 +83,7 @@ export class SealedPage {
     $('skip').hidden = this.state !== 'show' || s.resting;
     const aiming = s.guess !== null && s.guess.at === null;
     const n = s.sheet?.cases.length ?? 0;
-    words.tag(this.state !== 'show' ? '' : `<b>Sealed:</b> ${n} predictions made in advance${LOCAL ? '\n<b>Local copy, for development</b>' : ''}`);
+    words.tag(this.state !== 'show' ? '' : `<b>Model:</b> ${n} predictions, sealed in advance${s.answered.length && s.t > 4.8 ? `\n<b>Real data:</b> ${s.answered.length} ${s.answered.length === 1 ? 'answer' : 'answers'} from NOAA buoys` : ''}${LOCAL ? '\n<b>Local copy, for development</b>' : ''}`);
     words.say(this.state === 'load' ? 'Opening the sealed predictions.' : this.state === 'bad' ? '' : aiming ? `Buoy ${s.sheet!.cases[s.guess!.of].id}. Tap where it will be.` : s.resting ? '' : s.t < 1 ? 'Locked before anyone knew.' : s.t < 4.8 ? 'This is where the app says they will be.' : 'And this is where they were.');
     words.acts(aiming ? 'aim' : '', () => (aiming ? [['Back', () => { s.guess = null; }]] : []));
     const rest = this.state === 'show' && s.t > s.rest + 0.5 && !aiming;

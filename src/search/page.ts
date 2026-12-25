@@ -10,7 +10,7 @@ import { declination, deg, magnetic } from './north.ts';
 import { LIMIT, SEES, check, hoursNeeded, type Ask } from './plan.ts';
 import { read, show } from './position.ts';
 import { NoSea, fetchSea, prepareSea, type Sea, type SeaData } from './sea.ts';
-import { DRIFT_S, type Search, type Tool } from './tool.ts';
+import { DRIFT_S, type Search, type ToolTale } from './tale.ts';
 import { clock, later, local, minutes, zone } from './words.ts';
 import { darkFrom, sunset } from './sun.ts';
 
@@ -41,7 +41,7 @@ export class SearchPage {
   private readonly labels: HTMLElement[];
   private run = 0;
 
-  constructor(private readonly tool: Tool) {
+  constructor(private readonly tool: ToolTale) {
     this.labels = ['Last seen', 'Harbour', 'Start here'].map((t) => { const e = document.createElement('div'); e.className = 'label'; e.textContent = t; e.style.opacity = '0'; $('labels').append(e); return e; });
     $('call').innerHTML = CALL;
   }
@@ -108,7 +108,7 @@ export class SearchPage {
     words.number('');
     words.acts('', () => []);
     $('skip').hidden = this.mode !== 'plan' || tool.resting;
-    words.tag(this.mode === 'form' ? '' : this.isExample ? `<b>Example:</b> not a real incident` : '<b>Model:</b> ocean current and wind data');
+    words.tag(this.mode === 'form' ? '' : `${this.isExample ? '<b>Example:</b> not a real incident\n' : ''}${this.tool.t < DRIFT_S ? '<b>Model:</b> drift on ocean current and wind data' : '<b>Calculated:</b> the search, no boat went out'}`);
     if (this.mode === 'plan') {
       const again = tool.done.length > 1;
       words.say(tool.resting ? '' : tool.t < DRIFT_S ? (again ? 'They keep drifting.' : 'Since it was last seen, it drifts.') : 'One boat, one tank, and home again.');

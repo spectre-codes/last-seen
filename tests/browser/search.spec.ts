@@ -49,7 +49,7 @@ test('opens on the example without asking anybody, and the card has every leg in
   await expect(page.locator('#call')).toContainText('Call the coast guard or rescue service first.');
   await rest(page);
   expect(asked).toEqual([]);
-  await expect(page.locator('#tag')).toHaveText('Example: not a real incident');
+  await expect(page.locator('#tag')).toHaveText('Example: not a real incident\nCalculated: the search, no boat went out');
   await expect(page.locator('#search')).toContainText('has not been tested on real boats');
   await expect(page.locator('#search')).toContainText('does not say that it is safe to go');
   await page.locator('[data-go=card]').click();
@@ -91,7 +91,7 @@ test('your own search: typed and picked on the map, planned from the data servic
   await rest(page);
   expect(page.url()).toContain('at=-4.1014,58.6275');
   expect(new URL(asked[0]).searchParams.get('latitude')).toBe('-4.1014,-3.7514,-4.4514,-4.1014,-4.1014');
-  await expect(page.locator('#tag')).toContainText('Model:');
+  await expect(page.locator('#tag')).toHaveText(/^(Model: drift|Calculated: the search)/);
   await expect(page.locator('#search')).toContainText('Near the coast the current data is weak');
   await page.locator('[data-go=nothing]').click();
   await page.locator('#next button').click();

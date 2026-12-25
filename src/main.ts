@@ -1,4 +1,4 @@
-import './style.css';
+// The live version: the sea drawn with three.js. start.ts has made sure that this browser can draw it.
 import { TextureLoader, Vector3, type Texture } from 'three';
 import sats from './data/clouds.json';
 import { readCloudLayer, simulateCloud } from './gpu/cloudSim.ts';
@@ -20,8 +20,10 @@ import { SealedPage } from './sealed/page.ts';
 import { Rounds } from './sealed/scene.ts';
 import { ProofPage } from './proof/page.ts';
 import { Proof } from './proof/proof.ts';
+import { PRESSED_S } from './flat/film.ts';
 import { Reveal } from './story/reveal.ts';
 import { STAGES, stageAt } from './story/stages.ts';
+import { Rooms, type Room } from './story/rooms.ts';
 import { Story } from './story/story.ts';
 
 // One story is loaded at a time. The other parts of the app lie over the first one's sea.
@@ -33,18 +35,30 @@ const base = import.meta.env.BASE_URL;
 const q = new URLSearchParams(location.search);
 const COLD = new Vector3(0.62, 0.84, 1.0);
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!;
+// ?record=1 plays the film without a click and hides the cursor, the buttons and the hints.
+const recording = q.has('record');
+document.body.classList.toggle('record', recording);
 
-const probe = document.createElement('canvas').getContext('webgl2');
-if (!probe?.getExtension('EXT_color_buffer_float') && !probe?.getExtension('EXT_color_buffer_half_float')) {
-  const p = document.querySelector('#wait')!;
-  p.className = 'plain';
-  p.textContent = 'This page draws a real sea and needs WebGL2 with float textures, which this browser does not offer here. Try a current Chrome, Edge or Firefox.';
-  document.querySelector('#corner')!.remove();
-  throw new Error('no WebGL2');
+/** Fetches a file and says so with every piece that arrives: start.ts waits as long as something does. */
+async function bytes(f: string): Promise<Blob> {
+  const r = await fetch(`${base}${f}`);
+  if (!r.ok || !r.body) throw new Error(`${f}: ${r.status}`);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (const reader = r.body.getReader(); ;) {
+    const { done, value } = await reader.read();
+    dispatchEvent(new Event('ls-bytes'));
+    if (done) return new Blob(parts);
+    parts.push(value);
+  }
 }
-const load = (f: string): Promise<Texture> => new TextureLoader().loadAsync(`${base}${f}`);
+const raw = async (f: string): Promise<ArrayBuffer> => (await bytes(f)).arrayBuffer();
+async function load(f: string): Promise<Texture> {
+  const url = URL.createObjectURL(await bytes(f));
+  try { return await new TextureLoader().loadAsync(url); } finally { URL.revokeObjectURL(url); }
+}
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dispatchEvent(new Event('ls-lost')); });
 const [boatBuf, wood, stars, land, near, wide, ...skies] = await Promise.all([
-  fetch(`${base}boat.bin`).then((r) => r.arrayBuffer()), load('wood.webp'), fetch(`${base}stars.bin`).then((r) => r.arrayBuffer()), fetch(`${base}land.bin`).then((r) => r.arrayBuffer()),
+  raw('boat.bin'), load('wood.webp'), raw('stars.bin'), raw('land.bin'),
   load(`sky/${stage.sky}-near.webp`), load(`sky/${stage.sky}-wide.webp`), ...SKY_NAMES.map((n) => load(`sky/${n}.webp`)),
 ]);
 const photo = new PhotoSky(Object.fromEntries(SKY_NAMES.map((n, i) => [n, skies[i]])) as Record<SkyName, Texture>);
@@ -90,18 +104,6 @@ rounds.calm = tale.calm;
 const sealed = new SealedPage(rounds);
 
 // ---------------------------------------------------------------- the rooms, by the address: '' is the film
-interface Room {
-  /** What the picture is, for a screen reader. */
-  name: string;
-  enter(): void;
-  leave(): void;
-  step(dt: number, draw: boolean): void;
-  /** After a picture was drawn: words and sound. */
-  after(): void;
-  skip(): void;
-  tap?(e: PointerEvent): void;
-  arrow?(x: number, y: number): void;
-}
 const film: Room = {
   name: 'The sea. In the search, drag to draw your route, or use the arrow keys.',
   enter() {}, leave() {},
@@ -115,11 +117,13 @@ const film: Room = {
     const s = tale.status();
     page.update(s);
     sound.update(s);
+    // Recording: nobody clicks, so the story presses its own first button.
+    if (recording && tale.phase === 'opening' && tale.t > PRESSED_S) { sound.start(); tale.search(); }
   },
   skip: () => tale.skip(),
   arrow: (x, y) => tale.nudge(x, y),
 };
-const rooms: Record<string, Room> = {
+const others: Record<string, Room> = {
   proof: {
     name: 'Dark sea with one light for each of the 173 buoys. Tap a light, or use the arrow keys.',
     enter() { proof.show(true); proof.start(); },
@@ -149,30 +153,7 @@ const rooms: Record<string, Room> = {
     skip: () => tool.skip(),
   },
 };
-const asked = (): Room => rooms[location.hash.match(/^#\/(\w+)/)?.[1] ?? ''] ?? film;
-let room = asked();
-let address = location.hash;
 proof.show(false);
-function enter(to: Room): void {
-  room.leave();
-  room = to;
-  canvas.setAttribute('aria-label', room.name);
-  room.enter();
-}
-let cutting = 0;
-addEventListener('hashchange', () => {
-  if (location.hash === address) return;
-  address = location.hash;
-  const black = document.querySelector('#cut')!;
-  black.classList.add('on');
-  clearTimeout(cutting);
-  const next = stageAt(address);
-  cutting = window.setTimeout(() => {
-    // Another story is another sea: start the page again under its address.
-    if (next && next !== stage) { location.reload(); return; }
-    enter(asked()); cutting = window.setTimeout(() => black.classList.remove('on'), 60);
-  }, 340);
-});
 const wanted = q.get('quality');
 const governor = new Governor(world, wanted && wanted in QUALITY ? (wanted as keyof typeof QUALITY) : null);
 
@@ -187,7 +168,7 @@ resize();
 parts.daylight.set(parts.daylight.morning(5), { x: 0, y: 0, alt: 2, pitch: 0 });
 glow.update(world.renderer, 12);
 governor.start(world.warm(tale.trial()));
-if (room !== film) { const first = room; room = film; enter(first); }
+const rooms = new Rooms(film, others, canvas, stage);
 
 // ---------------------------------------------------------------- drawing the route
 let held: [number, number] | null = null;
@@ -200,7 +181,7 @@ const toSea = (e: PointerEvent): [number, number] | null => {
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('pointerdown', (e) => {
   sound.start();
-  if (room !== film) { room.tap?.(e); return; }
+  if (rooms.now !== film) { rooms.now.tap?.(e); return; }
   canvas.setPointerCapture(e.pointerId);
   tale.drawing = true;
   const p = toSea(e);
@@ -214,15 +195,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 for (const n of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(n, () => { tale.drawing = false; });
-addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as HTMLElement).closest?.('form')) return;
-  const step: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-  if (step[e.key]) {
-    e.preventDefault();
-    sound.start();
-    room.arrow?.(...step[e.key]);
-  }
-});
+rooms.keys(() => sound.start());
 
 // ---------------------------------------------------------------- buttons
 const mute = document.querySelector<HTMLButtonElement>('#mute')!;
@@ -234,13 +207,13 @@ mute.addEventListener('click', () => {
 // Opening the sound device holds the page up for two frames the first time. Do it as the mouse button goes down, while
 // the view is still, and not on the click that sends the camera up. (A finger may only start sound when it lifts.)
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') sound.start(); }, { capture: true, once: true });
-document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); room.skip(); });
+document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); rooms.now.skip(); });
 document.querySelector('#acts')!.addEventListener('click', () => sound.start());
 
 // ---------------------------------------------------------------- the clock
 const frame = (dt: number, draw = true): void => {
-  room.step(dt, draw);
-  if (draw) room.after();
+  rooms.now.step(dt, draw);
+  if (draw) rooms.now.after();
 };
 let last = performance.now();
 const tick = (now: number): void => {

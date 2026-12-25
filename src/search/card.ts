@@ -3,7 +3,7 @@ import '@fontsource/noto-nastaliq-urdu/arabic-400.css';
 import '@fontsource/noto-nastaliq-urdu/arabic-700.css';
 import { leeway } from './leeway.ts';
 import { deg, magnetic } from './north.ts';
-import type { Search } from './tool.ts';
+import type { Search } from './tale.ts';
 import { show } from './position.ts';
 import { clock, minutes, zone } from './words.ts';
 import type { Pt } from '../model/track.ts';

@@ -305,6 +305,8 @@ export class World {
     return [this.origin.value.x + (arc * Math.sin(az)) / 1000, this.origin.value.y + (arc * Math.cos(az)) / 1000];
   }
 
+  get aspect(): number { return this.camera.aspect; }
+
   /** Where a chart position lands on the page, in CSS pixels, or null if it is out of sight. */
   toScreen(xKm: number, yKm: number): { x: number; y: number } | null {
     const p = this.place(xKm, yKm).project(this.camera);

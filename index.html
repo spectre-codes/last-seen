@@ -7,10 +7,12 @@
 <title>Last Seen</title>
 <meta name="description" content="A boat is missing. You have one boat and one tank of diesel. Tested on real drifting buoys.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2305080c'/><circle cx='8' cy='8' r='3' fill='%23ffb35c'/></svg>">
-<link rel="preload" href="/boat.bin" as="fetch" crossorigin>
-<link rel="preload" href="/stars.bin" as="fetch" crossorigin>
+<link rel="preload" href="/poster.webp" as="image" fetchpriority="high" media="(min-aspect-ratio: 1/1)">
+<link rel="preload" href="/poster-tall.webp" as="image" fetchpriority="high" media="(max-aspect-ratio: 999/1000)">
 </head>
 <body>
+<!-- The best still of the film. It is on the screen before any code runs, and stays under everything until something better is drawn. -->
+<picture><source media="(max-aspect-ratio: 999/1000)" srcset="/poster-tall.webp"><img id="poster" src="/poster.webp" alt="An open wooden boat on the evening sea, with one yellow can of diesel."></picture>
 <canvas id="sea" tabindex="0" aria-label="The sea. In the search, drag to draw your route, or use the arrow keys."></canvas>
 <canvas id="chart" hidden tabindex="0" role="img" aria-label="Map"></canvas>
 <p id="wait">Loading the sea.</p>
@@ -23,7 +25,7 @@
   <section id="proof" class="panel off" inert aria-label="Results for all buoys"></section>
   <section id="search" class="panel off" inert aria-label="Search tool"></section>
   <section id="sealed" class="panel off" inert aria-label="Predictions made in advance"></section>
-  <div id="words" aria-live="polite"><p id="say" class="off"></p><div id="acts" class="off"></div></div>
+  <div id="words" aria-live="polite"><p id="say" class="off"></p><div id="acts" class="off"></div><p id="checked" class="off" hidden><a href="#/proof"></a></p></div>
 </main>
 <p id="call" hidden></p>
 <div id="cut" aria-hidden="true"></div>
@@ -33,7 +35,7 @@
 </nav>
 <dialog id="notes" aria-labelledby="notes-title"></dialog>
 <dialog id="card" aria-label="Search card, English and Urdu"></dialog>
-<noscript><p style="color:#fff;padding:2rem">Last Seen needs JavaScript and WebGL2.</p></noscript>
-<script type="module" src="/src/main.ts"></script>
+<noscript><p id="wait" class="plain">A boat is missing. One boat. One tank of diesel. Where would you look? This page needs JavaScript to answer.</p></noscript>
+<script type="module" src="/src/start.ts"></script>
 </body>
 </html>

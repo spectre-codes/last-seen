@@ -1,0 +1,83 @@
+// The whole app for a browser without WebGL, or with a graphics card that gave up: the poster, the recorded film, and every
+// other part as plain words and 2D maps. The model, the searches and the numbers are the same code as in the live version.
+import type { Why } from '../start.ts';
+import { ProofPage } from '../proof/page.ts';
+import { SearchPage } from '../search/page.ts';
+import { SealedPage } from '../sealed/page.ts';
+import { solve } from '../story/answer.ts';
+import { notes } from '../story/notes.ts';
+import { STAGES, stageAt } from '../story/stages.ts';
+import { FlatFilm } from './film.ts';
+import { FlatProof, FlatRounds, FlatTool } from './scenes.ts';
+import { FlatSea } from './sea.ts';
+import sats from '../data/clouds.json';
+import { Rooms, type Room } from '../story/rooms.ts';
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** `retry`: this browser could try the live picture again. */
+export async function start(why: Why, retry: boolean): Promise<void> {
+  const land = await fetch(`${import.meta.env.BASE_URL}land.bin`).then((r) => r.arrayBuffer());
+  const stage = stageAt(location.hash) ?? STAGES[0];
+  const { case: buoy, sea: day, fixes } = stage.data;
+  const answer = solve(buoy, fixes as [string, number, number][]);
+  const meta = { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea: day, sky: sats[stage.sky].date, fixes: fixes.length, shiftH: stage.shiftH, lon: buoy.lon0 };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = $<HTMLCanvasElement>('sea');
+  const sea = new FlatSea(canvas);
+  const [proof, tool, rounds] = [new FlatProof(sea), new FlatTool(sea, land), new FlatRounds(sea)];
+  proof.calm = tool.calm = rounds.calm = calm;
+  const [results, search, sealed] = [new ProofPage(proof), new SearchPage(tool), new SealedPage(rounds)];
+
+  const dialog = $<HTMLDialogElement>('notes');
+  dialog.innerHTML = notes(answer, meta);
+  dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  $('mute').remove();
+
+  const again = retry ? (): void => { const to = new URL(location.href); to.searchParams.delete('plain'); location.replace(to); } : null;
+  const go = (hash: string) => (): void => { location.hash = hash; };
+  const film = new FlatFilm(answer, meta, stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()]], again);
+
+  /** The parts that are drawn on the map show the canvas; the film shows its poster. */
+  const map = (on: boolean): void => { canvas.hidden = !on; };
+  const home: Room = {
+    name: 'The film, as a recording.',
+    enter() { map(false); film.enter(); }, leave() { film.leave(); map(true); },
+    step() {}, after: () => film.update(), skip: () => film.skip(),
+  };
+  const rooms = new Rooms(home, {
+    proof: {
+      name: 'Map with one light for each of the 173 buoys. Tap a light, or use the arrow keys.',
+      enter() { proof.start(); }, leave: () => results.leave(),
+      step: (dt, draw) => proof.step(dt, draw), after: () => results.update(), skip: () => proof.skip(),
+      tap(e) { if (proof.resting) proof.picked = proof.at(e.clientX, e.clientY); },
+      arrow(x, y) { if (proof.resting) results.move(x + y); },
+    },
+    sealed: {
+      name: 'Map with one light for each sealed prediction. Tap a light, or use the arrow keys.',
+      enter: () => sealed.enter(), leave: () => sealed.leave(),
+      step(dt, draw) { rounds.step(dt, draw); }, after: () => sealed.update(), skip: () => rounds.skip(),
+      tap(e) { sealed.tap(e.clientX, e.clientY, sea.pick(e.clientX, e.clientY)); },
+      arrow: (x, y) => sealed.move(x + y),
+    },
+    search: {
+      name: 'Map with the way for the search boat.',
+      enter: () => search.enter(), leave: () => search.leave(),
+      step: (dt, draw) => tool.step(dt, draw), after: () => search.update(), skip: () => tool.skip(),
+    },
+  }, canvas, stage);
+
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener('pointerdown', (e) => rooms.now.tap?.(e));
+  rooms.keys(() => {});
+  $('skip').addEventListener('click', () => rooms.now.skip());
+
+  const frame = (dt: number, draw = true): void => { rooms.now.step(dt, draw); if (draw) rooms.now.after(); };
+  let last = performance.now();
+  const tick = (now: number): void => { frame(Math.min(0.1, Math.max(0, now - last) / 1000)); last = now; requestAnimationFrame(tick); };
+  if (new URLSearchParams(location.search).has('step')) Object.assign(window, { frame }); else requestAnimationFrame(tick);
+  frame(0);
+  Object.assign(window, { lastSeen: { proof, tool, rounds, film, answer, why } });
+  document.documentElement.dataset.ready = 'yes';
+}

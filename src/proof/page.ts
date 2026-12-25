@@ -3,7 +3,8 @@ import { stageOf } from '../story/stages.ts';
 import { roomLinks } from '../story/rooms.ts';
 import { words } from '../story/words.ts';
 import { LIGHTS, TANK_KM, farthest, found, table, type Light, type Row, type Search } from './field.ts';
-import { AT, type Proof } from './proof.ts';
+import type { Rerun } from './rerun.ts';
+import { AT, type ProofTale } from './tale.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const all = LIGHTS.length;
@@ -16,7 +17,7 @@ export class ProofPage {
   private told: number | null | undefined;
   private readonly name: HTMLElement;
 
-  constructor(private readonly proof: Proof) {
+  constructor(private readonly proof: ProofTale) {
     this.name = document.createElement('div');
     this.name.className = 'label';
     this.name.style.opacity = '0';
@@ -38,7 +39,8 @@ export class ProofPage {
     $('skip').hidden = p.resting;
     words.say(this.line(t));
     words.number(...this.number(t));
-    words.tag(t < AT.first || t >= AT.left ? '<b>Real:</b> 173 NOAA buoys, where each one drifted'.replace('173', String(all)) : '<b>Model:</b> both searches are calculated');
+    const [real, both] = [`<b>Real data:</b> ${all} NOAA buoys, where each one drifted`, '<b>Calculated:</b> both searches, no boat went out'];
+    words.tag(t < AT.first ? real : t < AT.left ? both : t < AT.rest ? real : `${real}\n${both}`);
     words.acts('', () => []);
     const rest = t > AT.rest + 0.8;
     if (rest && !this.built) this.build();
@@ -94,8 +96,10 @@ export class ProofPage {
         <tbody><tr class="by"><th colspan="4" scope="rowgroup">How far the model expected, which is all you know before you search</th></tr>${rows('expected', expected.slice(0, 3))}</tbody>
       </table>
       <p id="one" aria-live="polite"></p>
+      <p id="rerun" class="fine">Running all ${all} again on this device.</p>
       <p class="fine">None of the ${all} was used to tune the model. That was done on 55 other buoys. ${outside.length ? `${outside.length} lie outside this picture, up to ${Math.round(farthest(outside))} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''} Newer days, won or lost, are kept apart from these.</p>
       <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>${roomLinks('proof')}`;
+    this.rerun();
     const pressed = (): void => {
       box.querySelectorAll<HTMLElement>('[data-search]').forEach((e) => e.setAttribute('aria-pressed', String(+e.dataset.search! === p.search)));
     };
@@ -116,6 +120,16 @@ export class ProofPage {
         p.only = on ? (l: Light) => l[by] >= from && l[by] < to : null;
       }
     });
+  }
+
+  /** Counts again from the ocean currents, in a worker, and says what came out and how long it took. */
+  private rerun(): void {
+    const say = (r: Rerun | null): void => { $('rerun').textContent = r ? `Run again just now on this device, from the ocean current data: ${r.n} drifts and ${2 * r.n} searches in ${r.ms < 10 ? r.ms.toFixed(1) : r.ms.toFixed(0)} ms. Found: ${r.seen} where last seen, ${r.app} by the app.` : 'Running them again did not work on this device.'; };
+    try {
+      const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<Rerun | null>) => { say(e.data); w.terminate(); };
+      w.onerror = () => say(null);
+    } catch { say(null); }
   }
 
   /** One buoy, in words. */

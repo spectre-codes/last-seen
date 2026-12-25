@@ -34,7 +34,7 @@ test('an open round: no result, no light, and a guess that stays on this device'
   await expect(box).toContainText('0 of 12 answers are in.');
   await expect(box).toContainText('The day is not over yet. There is no result to show, so we show none.');
   await expect(box).toContainText('Was it changed later? No:');
-  await expect(page.locator('#tag')).toHaveText('Sealed: 12 predictions made in advance');
+  await expect(page.locator('#tag')).toHaveText(/^Model: 12 predictions, sealed in advance/);
   await expect(box.locator('table')).toHaveCount(0);
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Lock your own guess' }).click();

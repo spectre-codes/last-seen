@@ -11,9 +11,9 @@ export class Lights {
   readonly lit: Float32Array;
   readonly seen: Float32Array;
 
-  constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, at: readonly (readonly [number, number])[]) {
-    this.lit = new Float32Array(at.length);
-    this.seen = new Float32Array(at.length);
+  constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, at: readonly (readonly [number, number])[], lit = new Float32Array(at.length), seen = new Float32Array(at.length)) {
+    this.lit = lit;
+    this.seen = seen;
     this.u = { uOrigin: origin, uRes: res, uSize: uni(1) };
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at.length * 3), 3));

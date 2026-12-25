@@ -31,24 +31,27 @@ export function notes(a: Answer, m: NotesMeta): string {
     <p>The missing boat is a story. Its drift is not: it is the drift of a real NOAA buoy, number ${m.id}, in the ${m.basin}. We hid where it went, let the model work it out, spent the same fuel two ways, and then looked.</p>
     <p>This is a student project. It has never been tested on a real missing boat.</p>
 
-    <h2>Real in the film</h2>
+    <h2>Real data in the film</h2>
     <ul>
       <li>The buoy's start and end: ${at(m.start)} to ${at(m.end)} UTC, ${m.fixes} positions published by NOAA.</li>
       <li>Where the clouds are: a NASA satellite picture of this sea from ${date(m.sky, DAY)}. It is a daytime picture and we show it as night. The height of the clouds, their fine shape and the light on them are ours. We opened the clouds over the drift, or some would have covered it.</li>
       <li>The Sun, Moon, Venus and stars stand where they stood over that place at the hour we play.</li>
       <li>The waves are ${m.sea.wave_height} m high because the wave model gives that for this place at ${at(m.sea.time)} UTC.</li>
     </ul>
-    <h2>Calculated in the film</h2>
+    <h2>Model</h2>
     <ul>
       <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data for those 24 hours, with random errors sized on 55 other buoys. Where it is brighter, more runs end. Nothing else shapes it.</li>
       <li>This is a test on a day that was already past. It was not a prediction made in advance.</li>
-      <li>Both searches are calculated. Nobody sailed them. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
+    </ul>
+    <h2>Calculated</h2>
+    <ul>
+      <li>Both searches are calculated. No boat went out. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
       <li>${reach('The app', a.app)} ${reach('A search around the last seen point', a.aroundLastSeen)}</li>
       <li>The test assumes the target holds still while you search. A real one would not.</li>
     </ul>
-    <h2>Story</h2>
+    <h2>Drawn</h2>
     <ul>
-      <li>Both boats and the lamp. The buoy you see on the water is drawn from the general shape of such buoys. The photograph shows two real ones of that kind, not this one (${link('https://www.climate.gov/news-features/climate-tech/doing-their-part-drifter-buoys-provide-ground-truth-climate-data', 'NOAA Climate.gov')}, courtesy NOAA Atlantic Oceanographic and Meteorological Laboratory).</li>
+      <li>The sea, both boats and the lamp. The buoy you see on the water is drawn from the general shape of such buoys. The photograph shows two real ones of that kind, not this one (${link('https://www.climate.gov/news-features/climate-tech/doing-their-part-drifter-buoys-provide-ground-truth-climate-data', 'NOAA Climate.gov')}, courtesy NOAA Atlantic Oceanographic and Meteorological Laboratory).</li>
       <li>The hour. The buoy's 24 hours ended at ${date(m.end, { hour: '2-digit', minute: '2-digit' })} UTC, ${partOfDay(m.end, m.lon)} at that place. We play the missing boat's day ${m.shiftH} hour${m.shiftH > 1 ? 's' : ''} later than the data and both searches on the morning after it, so that the Sun comes up while you watch.</li>
       <li>The skies at sea level are photographs of other places, turned so that the Sun stands at its real bearing. The wind was ${m.sea.wind_speed_ms.toFixed(1)} m/s. How many whitecaps we drew does not follow from that; the height of the waves does follow the data.</li>
       <li>${a.app.found ? 'This buoy was chosen to tell the story. The model does not always do this well: <a href="#/atlantic">see a day it failed</a>.' : `This buoy was chosen because the model failed on it. ${a.missKm >= Math.max(...LIGHTS.map((l) => l.miss)) - 0.1 ? `Of the ${n} it is the worst miss.` : ''}`}</li>

@@ -1,16 +1,16 @@
 // The words on the page. Every number shown here is computed in answer.ts from the stored data.
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
+import { checked } from '../proof/big.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';
 import { STAGES } from './stages.ts';
+import { verdict } from './verdict.ts';
 import { words, type Act } from './words.ts';
 
 interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; shiftH: number; lon: number; key: string; sea: { wave_height: number; wind_speed_ms: number; time: string } }
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-/** A number and its unit never part at the end of a line. */
-const km = (n: number): string => `<i>${n.toFixed(1)} km</i>`;
 const date = (iso: string, o: Intl.DateTimeFormatOptions): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
 const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const;
 
@@ -20,6 +20,7 @@ export class Page {
   constructor(private readonly story: Story, private readonly world: World, private readonly answer: Answer, private readonly meta: Meta) {
     $('photo').querySelector('img')!.src = `${import.meta.env.BASE_URL}buoy-noaa.webp`;
     this.notes();
+    $('checked').querySelector('a')!.textContent = checked();
   }
 
   update(s: Status): void {
@@ -27,6 +28,8 @@ export class Page {
     words.say(text, small, s.phase === 'dead');
     $('words').classList.toggle('room', s.phase === 'opening' || s.phase === 'end');
     this.buttons(s);
+    $('checked').hidden = s.phase !== 'opening';
+    $('checked').classList.toggle('off', s.t < SHOTS[2] + 1.8);
     $('skip').hidden = s.phase === 'end';
     $('sea').classList.toggle('draw', s.phase === 'plan');
     $('title').classList.toggle('off', s.phase !== 'opening');
@@ -46,27 +49,8 @@ export class Page {
       case 'lost': return [s.t < 0.2 || s.t > 4.2 ? '' : 'Its engine stopped. The sea did not.', false];
       case 'above': return [s.beat!.caption, false];
       case 'dive': return ['', false];
-      case 'end': return [s.t < 4.6 ? `This was a real NOAA buoy. The boat is a story. The drift is real.` : this.verdict(s), false];
+      case 'end': return [s.t < 4.6 ? `This was a real NOAA buoy. The boat is a story. The drift is real.` : verdict(this.answer, this.meta, s.own ? s.mine : null), false];
     }
-  }
-
-  /** How far it drifted, how far off the app was, who found it, and where that comes from. */
-  verdict(s: Status): string {
-    const { answer: a, meta: m } = this;
-    const app = `The app was ${km(a.missKm)} off and ${a.app.found ? 'found' : 'missed'} it.`;
-    // Said against what the app did: "does not" after a find, "misses it too" after a miss, and a win of the other plainly.
-    const last = a.aroundLastSeen.found;
-    const other = s.own && s.mine
-      ? s.mine.found ? 'You found it.' : a.app.found ? 'You did not.' : 'You missed it too.'
-      : a.app.found ? last ? 'A search where it was last seen finds it too.' : 'A search where it was last seen does not.'
-      : last ? 'A search where it was last seen finds it.' : 'A search where it was last seen misses it too.';
-    return `<span class="verdict"></span>It drifted <b>${a.driftKm.toFixed(1)} km</b>. ${app} ${other}<small>NOAA buoy ${m.id}, ${this.span()}${m.shiftH > 2 ? `, played ${m.shiftH} hours later so that it ends at sunrise` : ''}</small>`;
-  }
-
-  private span(): string {
-    const { start, end } = this.meta;
-    const same = date(start, { month: 'long', year: 'numeric' }) === date(end, { month: 'long', year: 'numeric' });
-    return `${date(start, same ? { day: 'numeric' } : DAY)} to ${date(end, DAY)}`;
   }
 
   /** One large number at a time, always in the same place. */
@@ -83,14 +67,14 @@ export class Page {
 
   /** What in this shot is real, what is the model, what is story. */
   private kind(s: Status): void {
-    const sky = `<b>Real:</b> cloud positions, NASA, ${date(this.meta.sky, DAY)}`;
-    const buoy = `<b>Real:</b> NOAA buoy ${this.meta.id}, its place and drift`;
-    const story = '<b>Story:</b> the two boats';
+    const sky = `<b>Real data:</b> cloud positions, NASA, ${date(this.meta.sky, DAY)}`;
+    const buoy = `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift`;
+    const story = '<b>Drawn:</b> the boat, the sea';
     const b = s.beat;
     const high = s.alt > 9_000;
     // One tag at a time: the clouds while the sea is first seen from above, then whatever is new in the picture.
     const text = s.phase === 'above'
-      ? s.t < 0.6 ? story : b!.marker > 0 ? buoy : b!.app !== 'waiting' ? '<b>Model:</b> the search is calculated' : b!.glow > 0.3 ? '<b>Model:</b> 100,000 runs on ocean current data' : sky
+      ? s.t < 0.6 ? story : b!.marker > 0 ? buoy : b!.app !== 'waiting' ? '<b>Calculated:</b> the search, no boat went out' : b!.glow > 0.3 ? '<b>Model:</b> drift, 100,000 runs on ocean current data' : sky
       : s.phase === 'dive' || s.phase === 'end' ? buoy : high ? sky : story;
     words.tag(text);
   }
