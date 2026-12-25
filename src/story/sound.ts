@@ -115,6 +115,20 @@ export class Sound {
     this.rang = s.buoyLit;
   }
 
+  /** The scene with the 173 lights: wind far above the water, and none of it when the app's count is in. */
+  room(t: number): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const now = c.currentTime;
+    const set = (g: AudioParam, v: number, k: number): void => { g.setTargetAtTime(v, now, k); };
+    const quiet = t > 25 && t < 27.4 ? 0 : 1;
+    for (const g of [this.engine, this.lap]) set(g.gain, 0, 0.2);
+    set(this.water.gain, 0.03 * quiet, 0.3);
+    set(this.wind.gain, 0.10 * quiet * (0.8 + 0.2 * Math.sin(now * 0.5)), 0.3);
+    set(this.high.gain, 0.03 * quiet, 0.3);
+    this.nextBeat = now;
+  }
+
   private thump(at: number): void {
     const c = this.ctx!;
     const o = c.createOscillator();

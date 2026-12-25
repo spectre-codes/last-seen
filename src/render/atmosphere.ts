@@ -174,7 +174,7 @@ void main() {
     T *= step_;
   }
   // The night sky is never quite black: starlight, and the faint glow of the air itself, stronger near the horizon.
-  if (!ground) L += vec3(0.42, 0.72, 1.25) * NIGHT * (0.55 + 0.75 * exp(-max(el, 0.0) * 5.0)); else L += vec3(0.42, 0.72, 1.25) * NIGHT * 0.5 * smoothstep(-0.12, 0.0, el);
+  if (!ground) L += vec3(0.42, 0.72, 1.25) * NIGHT * (0.34 + 0.96 * exp(-max(el, 0.0) * 4.2)); else L += vec3(0.42, 0.72, 1.25) * NIGHT * 0.5 * smoothstep(-0.12, 0.0, el);
   oLight = vec4(L, 1.0);
   oThrough = vec4(T, 1.0);
 }`;

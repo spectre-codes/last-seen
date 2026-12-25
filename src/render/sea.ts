@@ -182,6 +182,8 @@ void main() {
   // A small lamp close to the water: bright on the slopes that face it, broken by the ones that do not.
   col += min(lampE * glitter(normalize(lv), V, m, var + 0.004), LAMP * uLamp * 7.0);
   col += lampE * vec3(0.006, 0.010, 0.010) * max(0.0, normalize(lv).y);
+  // Starlight: the slopes that lean to the bright horizon stand out from the ones that lean away.
+  col += smoothstep(-0.10, -0.20, uSun.y) * vec3(0.55, 0.84, 1.0) * 1.9e-5 * (0.30 + 3.4 * clamp(dot(m, normalize(vec2(d.x, d.z))) + 0.05, 0.0, 0.42)) * (1.0 - 0.6 * hull.x) * (1.0 - 0.5 * beside);
   float facing = 0.62 + 0.38 * clamp(dot(normalize(vec3(-m.x, 0.6, -m.y)), normalize(vec3(uSun.x, max(uSun.y, 0.25), uSun.z))), 0.0, 1.0);
   vec3 white = min(lampE * 0.12, vec3(0.6) * uLamp) + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.80 * facing;
   col = mix(col, white, foam * 0.85);

@@ -332,7 +332,9 @@ export class Story {
     const at = (m: number): number => this.p.world.ocean.heightAt(x * 1000 + Math.sin(heading ?? 0) * m, -y * 1000 - Math.cos(heading ?? 0) * m, this.time, heading === undefined ? 220 : 700);
     // Close to the water the next crest in front counts too, or the picture is all wave.
     const h = heading === undefined ? at(0) : Math.max(at(0), at(0.9), at(-0.3));
-    if (this.t < 0.05 || Math.abs(h - this.camWater) > 3) this.camWater = h;
+    // Start on the water after a cut. The change to the view from above and the end of the dive are not cuts.
+    const cut = this.t < 0.05 && this.phase !== 'above' && this.phase !== 'end';
+    if (cut || Math.abs(h - this.camWater) > 3) this.camWater = h;
     this.camWater += (h - this.camWater) * clamp(dt * k);
     return Math.max(this.camWater, h - 0.35);
   }
@@ -578,7 +580,7 @@ export class Story {
         (u.uDriftAt.value as THREE.Vector4).set(glow.at.x, glow.at.y, 1 / (2 * glow.at.half), 1);
       }
       // Two lights on the water at once would fight: the glow steps back while the app works, and again for the find.
-      strength = b.glow * lerp(1.35, 1, smooth(at.drift + 1, at.grown, t)) * lerp(1, 0.55, smooth(at.app - 0.4, at.app + 3, t)) * lerp(1, 0.6, b.marker);
+      strength = b.glow * lerp(1.35, 1, smooth(at.drift + 1, at.grown, t)) * lerp(1, 0.55, smooth(at.app - 0.4, at.app + 3, t)) * lerp(1, 0.32, smooth(at.stop + 0.3, at.marker + 0.6, t));
       lamp = b.marker > 0 ? answer.truth : this.leadAt(b.hour);
       lampI = flicker * (b.marker > 0 ? 1.15 * b.marker : b.light);
     }

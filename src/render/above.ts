@@ -141,9 +141,10 @@ void main() {
     vec2 left_ = 1.0 - uCut * smoothstep(0.08, 0.74, seen);
     if (uOwn > 0.0) {
       float ro = length(p - uPool);
-      vec3 lit = (C * 1.15 + vec3(0.0084, 0.0174, 0.0232) * exp(-ro * ro / 4200.0) * (0.86 + 0.22 * wind) * (1.0 + 7.0 * rel)) * mix(0.16, 1.0, left_.x);
+      vec3 lit = (C * 1.15 + vec3(0.0084, 0.0174, 0.0232) * exp(-ro * ro / 4200.0) * (0.70 + 0.55 * wind) * (1.0 + 4.6 * rel)) * mix(0.16, 1.0, left_.x);
       C = mix(C, lit, uOwn);
     }
+    C *= mix(0.30, 1.0, left_.y);   // searched water goes dark, the coming day on it too
     if (uGlow > 0.0) {
       // The glow. Brightness only from the count; the runs that end in searched water are taken out of it.
       float g = dens(p);

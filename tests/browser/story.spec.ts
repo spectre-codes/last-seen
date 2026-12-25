@@ -156,6 +156,27 @@ test('match cut: the lamp stays in its place while the world round it changes', 
   for (const m of moved) expect(m).toBeLessThan(0.01 * w);
 });
 
+test('no hidden jump: the camera moves on smoothly into the match cut and out of the dive', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    const w = window as unknown as Win & { lastSeen: { tale: { cam: { alt: number; pitch: number; heading: number } }; world: { camera: { position: { y: number } } } } };
+    const { tale } = w.lastSeen;
+    const low = tale as unknown as { camWater: number };
+    const at: Record<string, number[]> = { above: [], end: [] };
+    let [last, before] = [0, ''];
+    for (let n = 0; n < 6000 && !(tale.phase === 'end' && tale.t > 1); n++) {
+      if (tale.phase === 'opening' && tale.t > 9.5) tale.search();
+      w.frame(1 / 30, false);
+      if (tale.phase !== before && at[tale.phase]) at[tale.phase].push(Math.abs(low.camWater - last));
+      before = tale.phase; last = low.camWater;
+    }
+    return at;
+  });
+  console.log(`height of the camera's water from one frame to the next: into the match cut ${r.above[0].toFixed(3)} m, into the last shot ${r.end[0].toFixed(3)} m`);
+  expect(r.above[0]).toBeLessThan(0.05);
+  expect(r.end[0]).toBeLessThan(0.05);
+});
+
 test('the glow: from the runs, inside the frame, 55 to 70% of its width, never white, and no other warm light', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page);

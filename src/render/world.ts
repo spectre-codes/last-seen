@@ -180,8 +180,8 @@ export class World {
           float mag = floor(star.w / 10.0 + 0.5) * 0.1 - 2.0;
           vec3 tint = mix(vec3(0.72, 0.84, 1.15), vec3(1.2, 0.86, 0.62), clamp((bv + 0.2) / 1.7, 0.0, 1.0));
           float e = asin(d.y) + uDip;
-          vCol = e < 0.0 ? vec3(0.0) : tint * pow(10.0, -0.4 * mag) * uGain * textureLod(uSkyThrough, skyUv(d, 1.0), 0.0).rgb;
-          gl_PointSize = uDot * (mag < 1.0 ? 1.5 - 0.15 * mag : 1.0);
+          vCol = e < 0.0 ? vec3(0.0) : tint * pow(10.0, -0.30 * mag) * 0.62 * uGain * textureLod(uSkyThrough, skyUv(d, 1.0), 0.0).rgb;
+          gl_PointSize = uDot * (mag < 1.0 ? 1.7 - 0.15 * mag : mag < 3.0 ? 1.25 : 1.0);
         }`,
       fragmentShader: /* glsl */ `
         precision highp float; in vec3 vCol; uniform vec4 uPhoto; layout(location = 0) out vec4 o;
@@ -256,7 +256,7 @@ export class World {
     this.above.resize(iw, ih);
     this.grade.resize(iw, ih, w, h);
     this.res.value.set(iw, ih);
-    (this.stars.material as THREE.ShaderMaterial).uniforms.uDot.value = Math.max(1.6, ih / 520);
+    (this.stars.material as THREE.ShaderMaterial).uniforms.uDot.value = Math.max(1.6, ih / 430);
   }
 
   starGain(gain: number, moon: number): void {

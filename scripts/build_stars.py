@@ -1,29 +1,26 @@
 #!/usr/bin/env python3
-"""Packs the Yale Bright Star Catalogue (CDS V/50, public domain) into public/stars.bin.
+"""Packs the naked-eye stars of the HYG database v4.4 (David Nash, CC BY-SA 4.0) into public/stars.bin.
 
 Each star is four little-endian int16: right ascension, declination, visual magnitude x 1000, B-V x 1000.
+https://codeberg.org/astronexus/hyg
 """
+import csv
 import gzip
-import math
+import io
 import struct
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-raw = urllib.request.urlopen("http://tdc-www.harvard.edu/catalogs/ybsc5.gz", timeout=60).read()
+URL = "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz"
+req = urllib.request.Request(URL, headers={"User-Agent": "last-seen-build/1.0"})
+rows = csv.DictReader(io.TextIOWrapper(gzip.GzipFile(fileobj=io.BytesIO(urllib.request.urlopen(req, timeout=90).read())), "utf-8"))
 out = []
-for ln in gzip.decompress(raw).decode("latin-1").splitlines():
-    try:
-        ra = (int(ln[75:77]) + int(ln[77:79]) / 60 + float(ln[79:83]) / 3600) * 15
-        dec = (int(ln[84:86]) + int(ln[86:88]) / 60 + int(ln[88:90]) / 3600) * (-1 if ln[83] == "-" else 1)
-        mag = float(ln[102:107])
-    except ValueError:
+for r in rows:
+    if r["proper"] == "Sol" or not r["mag"] or float(r["mag"]) > 6.0:
         continue
-    bv = float(ln[109:114]) if ln[109:114].strip() else 0.6
-    if mag <= 6.0:
-        out.append((mag, ra, dec, bv))
+    out.append((float(r["mag"]), float(r["ra"]) * 15, float(r["dec"]), float(r["ci"] or 0.6)))
 out.sort()
-(ROOT / "public").mkdir(exist_ok=True)
 with (ROOT / "public/stars.bin").open("wb") as f:
     for mag, ra, dec, bv in out:
         f.write(struct.pack("<4h", round((ra - 180) / 180 * 32767), round(dec / 90 * 32767), round(mag * 1000), round(bv * 1000)))

@@ -60,7 +60,7 @@ export class Reveal {
       glow: ease(ramp(at.drift + 1.0, at.drift + 3.6, t)), light: 1 - ease(ramp(at.grown - 1.2, at.grown + 0.9, t)),
       appKm: t < at.app ? 0 : Math.min(this.stopKm, this.km(t)), app,
       marker: ramp(at.marker, at.marker + 0.5, t),
-      dawn: lerp(0.04, 0.62, smooth(at.app, at.marker + 0.4, t)),
+      dawn: lerp(0.04, 0.42, smooth(at.app, at.marker + 0.4, t)),
       caption: this.caption(t),
       number: t >= at.marker || t < at.app - 0.3 ? 'none' : 'diesel',
     };

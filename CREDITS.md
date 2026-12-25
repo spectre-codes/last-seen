@@ -9,7 +9,7 @@ Everything here that did not come from this project, with its source and licence
 | Drifting buoys: positions of 173 test buoys and 55 tuning buoys, and the fixes of the buoys in the stories | [NOAA OSMC](https://osmc.noaa.gov/) through its ERDDAP server | US government data, public domain |
 | Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
 | Cloud positions: VIIRS corrected reflectance, 17 December 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
-| Stars: 5,080 stars of the Yale Bright Star Catalogue, 5th edition, Hoffleit and Warren | [Harvard-Smithsonian CfA copy](http://tdc-www.harvard.edu/catalogs/bsc5.html) | Published for free scientific use |
+| Stars: the 5,070 brightest of the HYG database v4.4, by David Nash | [HYG database](https://codeberg.org/astronexus/hyg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Our file `public/stars.bin` is made from it and has the same licence |
 
 ## Pictures
 
@@ -40,7 +40,7 @@ Everything here that did not come from this project, with its source and licence
 
 - Sky: S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", 2020
 - Sea: J. Tessendorf, "Simulating Ocean Water"; JONSWAP spectrum, Hasselmann et al., 1973
-- Tone curves: AgX by Troy Sobotka, with the polynomial fit by Benjamin Wrensch (MIT); ACES filmic fit by Krzysztof Narkowicz (CC0)
+- Tone curves: AgX by Troy Sobotka, with the polynomial fit by Benjamin Wrensch as it is used in three.js (MIT); [ACES filmic fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) by Krzysztof Narkowicz (CC0 or MIT)
 
 ## What we changed or invented
 

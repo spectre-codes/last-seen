@@ -157,7 +157,7 @@ void main() {
   vec3 l = uLampAt - vW; float d2 = dot(l, l); l /= sqrt(d2 + 1e-3); d2 += 2.2;
   float ln = max(dot(N, l), 0.0);
   float soft_ = uPaint > 0.5 ? 0.20 + 0.80 * ln : 0.25 + 0.75 * ln; if (uPaint > 0.5) d2 -= 1.9;
-  col += LAMP * uLamp * (uPaint > 0.5 ? 5.5 : 9.0) * soft_ / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
+  col += LAMP * uLamp * (uPaint > 0.5 ? 10.0 : 9.0) * soft_ / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
   // The thin line of foam and wet shine right at the water.
   col = mix(col, (skyFrom(vec3(0.0, 1.0, 0.0), 6.0) + LAMP * uLamp * 0.25 / d2) * 0.55, contact * 0.6);
   o = vec4(col, 1.0);

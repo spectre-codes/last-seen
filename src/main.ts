@@ -15,6 +15,8 @@ import { Governor } from './story/governor.ts';
 import { Daylight } from './story/light.ts';
 import { Page } from './story/page.ts';
 import { Sound } from './story/sound.ts';
+import { ProofPage } from './proof/page.ts';
+import { Proof } from './proof/proof.ts';
 import { Reveal } from './story/reveal.ts';
 import { Story } from './story/story.ts';
 
@@ -65,6 +67,30 @@ const tale = new Story(parts);
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const page = new Page(tale, world, answer, { id: buoy.platform_code, basin: buoy.basin, start: buoy.t_start, end: buoy.t_end, sea, sky: sat.date, fixes: story.fixes.length });
 const sound = new Sound();
+const proof = new Proof(world);
+proof.calm = tale.calm;
+const results = new ProofPage(proof);
+
+// ---------------------------------------------------------------- the scenes, by the address: '' is the film
+type Room = 'film' | 'proof';
+const asked = (): Room => (location.hash === '#/proof' ? 'proof' : 'film');
+let room: Room = asked();
+function enter(to: Room): void {
+  if (room === 'proof') results.leave();
+  room = to;
+  proof.show(room === 'proof');
+  canvas.setAttribute('aria-label', room === 'proof' ? 'Dark sea with one light for each of the 173 buoys. Tap a light, or use the arrow keys.' : 'The sea. In the search, drag to draw your route, or use the arrow keys.');
+  if (room === 'proof') proof.start();
+}
+enter(room);
+let cutting = 0;
+addEventListener('hashchange', () => {
+  if (asked() === room) return;
+  const black = document.querySelector('#cut')!;
+  black.classList.add('on');
+  clearTimeout(cutting);
+  cutting = window.setTimeout(() => { enter(asked()); cutting = window.setTimeout(() => black.classList.remove('on'), 60); }, 340);
+});
 const wanted = q.get('quality');
 const governor = new Governor(world, wanted && wanted in QUALITY ? (wanted as keyof typeof QUALITY) : null);
 
@@ -91,6 +117,7 @@ const toSea = (e: PointerEvent): [number, number] | null => {
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 canvas.addEventListener('pointerdown', (e) => {
   sound.start();
+  if (room === 'proof') { if (proof.resting) proof.picked = proof.at(e.clientX, e.clientY); return; }
   canvas.setPointerCapture(e.pointerId);
   tale.drawing = true;
   const p = toSea(e);
@@ -110,6 +137,7 @@ addEventListener('keydown', (e) => {
   if (step[e.key]) {
     e.preventDefault();
     sound.start();
+    if (room === 'proof') { if (proof.resting) results.move(step[e.key][0] + step[e.key][1]); return; }
     tale.nudge(...step[e.key]);
   }
 });
@@ -124,11 +152,16 @@ mute.addEventListener('click', () => {
 // Opening the sound device holds the page up for two frames the first time. Do it as the mouse button goes down, while
 // the view is still, and not on the click that sends the camera up. (A finger may only start sound when it lifts.)
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') sound.start(); }, { capture: true, once: true });
-document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); tale.skip(); });
+document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); if (room === 'proof') proof.skip(); else tale.skip(); });
 document.querySelector('#acts')!.addEventListener('click', () => sound.start());
 
 // ---------------------------------------------------------------- the clock
 const frame = (dt: number, draw = true): void => {
+  if (room === 'proof') {
+    proof.step(dt, draw);
+    if (draw) { results.update(); sound.room(proof.t); }
+    return;
+  }
   tale.step(dt, draw);
   if (!draw) return;
   // The view may be panning under a held pointer, so keep steering between moves.
@@ -151,5 +184,5 @@ const tick = (now: number): void => {
 // ?step hands the clock to a script, for frame-exact screenshots and recordings.
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
-Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
+Object.assign(window, { lastSeen: { proof, enter, tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
 document.documentElement.dataset.ready = 'yes';

@@ -27,7 +27,7 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; -webkit-font-smoothing
 #num b { display: block; font-size: clamp(50px, min(13.6vh, 15vw), 200px); font-weight: 640; font-stretch: 100%; line-height: 0.80; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #num span { display: block; margin-top: 0.55em; font-size: var(--lab); font-weight: 520; line-height: 1.1; }
 #title.off, #num.off { opacity: 0; }
-#photo { position: absolute; right: var(--edge); top: 15vh; margin: 0; width: min(32vw, 610px); transition: opacity 0.5s; }
+#photo { position: absolute; right: var(--edge); top: 14vh; margin: 0; width: min(25vw, 46vh, 610px); transition: opacity 0.5s; }
 #photo img { display: block; width: 100%; box-shadow: 0 0.6em 3em rgb(2 7 12 / 0.45); }
 #photo figcaption { margin-top: 0.6em; font-size: calc(var(--lab) * 0.86); font-weight: 520; line-height: 1.2; text-shadow: var(--soft); }
 #photo.off { opacity: 0; }
@@ -41,6 +41,8 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; -webkit-font-smoothing
 /* The row for buttons takes space only when it holds one. */
 #acts { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 20px; pointer-events: auto; transition: opacity 0.35s; }
 #acts:empty { margin: 0; }
+/* Where a button is about to come, its place is kept free, so that the sentence does not jump. */
+.room #acts:empty { margin-top: 20px; height: calc(max(16px, var(--lab) * 0.92) * 2.75); }
 #acts.off { opacity: 0; }
 button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-serif; color: var(--ink); background: none; border: 0; padding: 14px 4px; cursor: pointer; text-underline-offset: 0.3em; }
 #acts button { background: rgb(6 14 20 / 0.62); padding: 0.85em 1.15em 0.8em; border-radius: 3px; font-size: max(16px, calc(var(--lab) * 0.92)); }
@@ -53,6 +55,31 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #corner button[hidden] { display: none; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
 #sea:focus-visible { outline: none; }
+/* Black for a moment between two scenes. */
+#cut { position: fixed; inset: 0; background: #020508; opacity: 0; pointer-events: none; transition: opacity 0.32s; }
+#cut.on { opacity: 1; }
+/* The results: plain words and numbers on the water. */
+#proof { position: absolute; left: var(--edge); top: 50%; transform: translateY(-50%); width: min(38vw, 47em); max-height: calc(100vh - 2 * var(--edge)); font-size: clamp(14px, min(1.95vh, 1.35vw), 26px); line-height: 1.28; pointer-events: auto; text-shadow: var(--soft); transition: opacity 0.6s; }
+#proof.off { opacity: 0; pointer-events: none; }
+#proof h2 { margin: 0 0 0.75em; font-size: 1.75em; font-weight: 640; font-stretch: 104%; line-height: 1.12; letter-spacing: -0.012em; text-wrap: balance; }
+#proof table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#proof th, #proof td { padding: 0.16em 0; text-align: right; font-weight: 460; vertical-align: baseline; }
+#proof thead th, #proof thead td { color: var(--dim); vertical-align: bottom; padding-bottom: 0.35em; }
+#proof thead td { text-align: left; }
+#proof th[scope=row] { text-align: left; }
+#proof tbody td { font-size: 1.28em; width: 18%; color: rgb(237 243 243 / 0.66); }
+#proof tbody td:nth-child(2) { font-size: 1em; width: 14%; }
+#proof tbody td.more { color: var(--ink); font-weight: 720; }
+#proof .by th { text-align: left; padding: 0.95em 0 0.2em; color: var(--dim); }
+#proof button { font: inherit; color: inherit; text-align: inherit; text-shadow: inherit; padding: 0.3em 0; }
+#proof button:hover, #proof button[aria-pressed=true] { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }
+#proof thead button[aria-pressed=true] { color: var(--lost); }
+#proof p { margin: 0.9em 0 0; }
+#proof #one { min-height: 2.6em; }
+@media (max-height: 720px) and (min-width: 701px) { #proof { font-size: 13.5px; line-height: 1.22; width: min(42vw, 47em); } #proof h2 { font-size: 1.5em; } #proof p { margin-top: 0.6em; } #proof .by th { padding-top: 0.6em; } }
+#proof .fine { color: var(--dim); }
+#proof .go { display: flex; flex-wrap: wrap; gap: 0.3em 1.5em; align-items: center; }
+#proof .go button.main { background: var(--ink); color: #071017; padding: 0.75em 1.1em 0.7em; border-radius: 3px; font-weight: 600; text-shadow: none; text-decoration: none; }
 #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; font-size: var(--lab); font-weight: 540; line-height: 1.15; }
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; transition: opacity 0.5s; text-shadow: var(--soft); }
 #notes { max-width: 44rem; width: calc(100vw - 32px); max-height: 84vh; overflow: auto; border: 0; border-radius: 4px; padding: clamp(20px, 4vw, 40px); background: #0b151c; color: var(--ink); font-weight: 420; }
@@ -70,6 +97,9 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
   #words { bottom: calc(64px + env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--edge)); }
   #title small { max-width: 13em; }
   #photo { width: 56vw; top: 22vh; }
+  #proof { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 60vh; overflow: auto; padding: 1.6em var(--edge) calc(56px + env(safe-area-inset-bottom)); font-size: 14.5px; background: linear-gradient(transparent, rgb(3 8 13 / 0.78) 8%); }
+  #proof h2 { font-size: 1.35em; }
+  #proof:not(.off) ~ #words, body:has(#proof:not(.off)) #corner { display: none; }
   #tag { max-width: calc(100vw - 2 * var(--edge)); font-size: 13px; }
   #num { top: calc(var(--edge) + 34px); }
   #title { top: calc(var(--edge) + 26px); }
