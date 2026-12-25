@@ -1,6 +1,6 @@
 // The film without WebGL: the poster and the question, then the recorded film, then the result, worked out here from the
 // same data as in the live version.
-import { checked } from '../proof/field.ts';
+import { checked } from '../proof/big.ts';
 import type { Answer } from '../story/answer.ts';
 import { words, type Act } from '../story/words.ts';
 import { verdict, type VerdictMeta } from '../story/verdict.ts';

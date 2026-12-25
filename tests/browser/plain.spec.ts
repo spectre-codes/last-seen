@@ -1,5 +1,9 @@
 // The page where 3D cannot work: Chrome started with --disable-3d-apis, and a live version that gives up.
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+
+const big = JSON.parse(readFileSync('data/big-test-2022/result.json', 'utf8')) as { cases: number; app: { percent: number }; last_seen: { percent: number } };
+const LINE = `Checked on ${big.cases.toLocaleString('en-US')} real drifts from 2022. Found ${big.app.percent.toFixed(1)}%. Searching where it was last seen: ${big.last_seen.percent.toFixed(1)}%.`;
 
 interface Eye { toScreen(x: number, y: number): { x: number; y: number } | null }
 interface Win { frame(dt: number, draw?: boolean): void; lastSeen: { why: string; proof: { t: number; picked: number | null; world: Eye }; tool: { done: { plan: { legs: unknown[] } }[]; skip(): void } } }
@@ -23,7 +27,8 @@ test('without 3D: the question, the number, an answer, and never three.js', asyn
   const { problems, asked } = await open(page);
   await run(page, 0.5);
   await expect(page.locator('#say')).toHaveText('A boat is missing. One boat. One tank of diesel. Where would you look?');
-  await expect(page.locator('#checked a')).toHaveText('Checked on 173 real drifts from 2026. Found 79. Searching where it was last seen: 55.');
+  await expect(page.locator('#checked a')).toHaveText(LINE);
+  await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
   await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
   expect(await page.locator('#poster').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 600)).toBe(true);
   await page.getByRole('button', { name: 'where it was last seen' }).click();

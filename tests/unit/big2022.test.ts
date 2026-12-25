@@ -5,7 +5,7 @@ import result from '../../data/big-test-2022/result.json';
 import { check173, currents2022, dropped2022, read2022, score, sha256, summary, truth, truthGap, type Drift, type Scored } from '../../scripts/big_test_2022.ts';
 import { mulberry32 } from '../../src/model/cloud.ts';
 import { TANK_KM, closestApproach, expandingSquareTrack, transitAdjustedTrack } from '../../src/model/track.ts';
-import { bigSection, verdict, type Big } from '../../src/proof/big.ts';
+import { bigSection, checked, verdict, type Big } from '../../src/proof/big.ts';
 
 let drifts: Drift[];
 let all: Scored[];
@@ -72,6 +72,14 @@ describe('the 2022 test', () => {
     }
     console.log(`largest difference of the nearest distance: ${(largest * 1000).toFixed(2)} m`);
     expect(largest).toBeLessThan(0.01);
+  });
+});
+
+describe('the line under the button on the first screen', () => {
+  it('says what was agreed, and takes every number from result.json', () => {
+    expect(checked()).toBe('Checked on 23,338 real drifts from 2022. Found 50.0%. Searching where it was last seen: 30.6%.');
+    expect(checked({ ...result, cases: 1234, app: { found: 1, percent: 12.34 }, last_seen: { found: 2, percent: 56.78 } })).toBe('Checked on 1,234 real drifts from 2022. Found 12.3%. Searching where it was last seen: 56.8%.');
+    expect([...new Set(drifts.map((d) => d.start.slice(0, 4)))]).toEqual(['2022']);
   });
 });
 

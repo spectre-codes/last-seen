@@ -1,7 +1,7 @@
 // The words on the page. Every number shown here is computed in answer.ts from the stored data.
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
-import { checked } from '../proof/field.ts';
+import { checked } from '../proof/big.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';

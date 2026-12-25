@@ -8,6 +8,9 @@ const count = (n: number): string => n.toLocaleString('en-US');
 export const BIG_DRIFTS = count(result.cases);
 const pct = (v: number): string => `${v.toFixed(1)}%`;
 
+/** The one quiet line under the first button. That all of these drifts are from 2022 is checked by a test. */
+export const checked = (r: Big = result): string => `Checked on ${count(r.cases)} real drifts from 2022. Found ${pct(r.app.percent)}. Searching where it was last seen: ${pct(r.last_seen.percent)}.`;
+
 /** What came out, the worst news first if there is any. */
 export function verdict(r: Big): string {
   const { points, from, to } = r.gain;

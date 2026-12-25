@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BuoyCase } from '../../src/model/drift.ts';
-import { checked } from '../../src/proof/field.ts';
 import { rerun } from '../../src/proof/rerun.ts';
 
 const read = <T>(f: string): T => JSON.parse(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')) as T;
@@ -18,10 +17,6 @@ describe('what the page loads', () => {
     const { n, seen, app, ms } = rerun(cases);
     expect([n, seen, app]).toEqual([173, 55, 79]);
     expect(ms).toBeGreaterThan(0);
-  });
-
-  it('says on the opening screen what the app itself was checked on', () => {
-    expect(checked()).toBe('Checked on 173 real drifts from 2026. Found 79. Searching where it was last seen: 55.');
   });
 
   it('the points of the old big test average to its own totals', () => {

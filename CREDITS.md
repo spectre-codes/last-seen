@@ -7,6 +7,7 @@ Everything here that did not come from this project, with its source and licence
 | What | Source | Licence or terms |
 |---|---|---|
 | Drifting buoys: positions of 173 test buoys and 55 tuning buoys, and the fixes of the buoys in the stories | [NOAA OSMC](https://osmc.noaa.gov/) through its ERDDAP server | US government data, public domain |
+| Drifting buoys of 2022: 23,338 drifts of 759 buoys | [NOAA Global Drifter Program](https://doi.org/10.25921/x46c-3620), hourly, v2.01.1 | Data of NOAA, cited by its DOI |
 | Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
 | Cloud positions: VIIRS corrected reflectance, 17 December, 15 August and 15 July 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
 | Stars: the 5,070 brightest of the HYG database v4.4, by David Nash | [HYG database](https://codeberg.org/astronexus/hyg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Our file `public/stars.bin` is made from it and has the same licence |

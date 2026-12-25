@@ -48,7 +48,4 @@ export const table = (by: 'km' | 'expected'): Row[] => [...BANDS, ['All', 0, Inf
   return { name, from, to, all: of.length, found: [found(0, of).length, found(1, of).length] };
 });
 
-/** The one quiet line under the first button. */
-export const checked = (): string => `Checked on ${LIGHTS.length} real drifts from 2026. Found ${found(1).length}. Searching where it was last seen: ${found(0).length}.`;
-
 export { SIGHT_KM, TANK_KM };

@@ -1,4 +1,5 @@
 // Plays the page the way a visitor would. ?step hands the clock to the test, so nothing depends on speed.
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 interface Verdict { found: boolean; closestKm: number; atKm: number }
@@ -305,6 +306,10 @@ test('skip goes straight to the answer and compares with searching the last seen
   await until(page, 'opening', 10);
   // One button on the first screen, and nothing beside it.
   expect(await page.locator('button').evaluateAll((e) => e.filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.textContent))).toEqual(['Search where it was last seen']);
+  // Under it one line about the big test, which leads to the proof.
+  const big = JSON.parse(readFileSync('data/big-test-2022/result.json', 'utf8')) as { cases: number; app: { percent: number }; last_seen: { percent: number } };
+  await expect(page.locator('#checked a')).toHaveText(`Checked on ${big.cases.toLocaleString('en-US')} real drifts from 2022. Found ${big.app.percent.toFixed(1)}%. Searching where it was last seen: ${big.last_seen.percent.toFixed(1)}%.`);
+  await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
   await page.getByRole('button', { name: FIRST }).click();
   await until(page, 'rise', 1);
   await page.getByRole('button', { name: 'Skip to the answer' }).click();

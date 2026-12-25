@@ -1,8 +1,8 @@
 # 2022 inputs for LAST SEEN
 
-Real buoy tracks and the currents at the app's five points, for 23,338 drifts of 24 hours by 759 buoys, January to October 2022. This folder holds inputs and true positions. It holds no result of the app.
+Real buoy tracks and the currents at the app's five points, for 23,338 drifts of 24 hours by 759 buoys, January to October 2022.
 
-Check that everything arrived whole: `node check_files.mjs`
+The app's own result is in `result.json`, and for each drift in `cases_result.csv`. Both are written by `node scripts/big_test_2022.ts`.
 
 ## Files
 
@@ -11,8 +11,6 @@ Check that everything arrived whole: `node check_files.mjs`
 | `cases.csv` | One row per drift |
 | `currents.i8.gz` | Currents for the same rows, in the same order |
 | `dropped_cases.csv` | 391 surface drifts left out because current data was missing |
-| `read_inputs.mjs` | A reader for Node, no packages needed |
-| `check_files.mjs`, `expected.json`, `reference_cases.json` | The check |
 
 ### cases.csv
 - `index`: 0 to 23337, the position in `currents.i8.gz`
@@ -42,15 +40,15 @@ Same choice as the old test, so the two can be compared: every hourly position e
 ## Checks done on 25 December 2026
 | Check | Result |
 |---|---|
-| Drifts and buoys, against the old `RESULTS.json` | 23,338 and 759, the same |
+| Drifts and buoys, against the old `../big-test/RESULTS.json` | 23,338 and 759, the same |
 | The 24 reference cases: start, truth, all 250 currents each | 24 of 24 exactly the same |
 | The old Python copy of the app, run on these packed files | gives its old two shares again, 31.0% and 45.7%, equal to 4 decimals |
-| The 4,564 rows of the old `test_points.csv`: position, truth, drift, both found flags | 0 differences beyond rounding |
-| The same old copy typed again in JavaScript, read through `read_inputs.mjs` | the same two shares, so Node reads the file the right way round |
+| The 4,564 rows of the old `../big-test/test_points.csv`: position, truth, drift, both found flags | 0 differences beyond rounding |
+| The same old copy typed again in JavaScript, with its own reader | the same two shares, so Node reads the file the right way round |
 | 400 random drifts against the raw current files, with separate code | 100,000 values compared, 0 different |
 | 25 random drifts against the raw NOAA table | 25 of 25 the same |
 
-**The shares 31.0% and 45.7% belong to the old copy, not to the app.** They show only that this file holds the same inputs. Never show them as a result. The app's own 2022 result does not exist until the app has run on this file.
+**The shares 31.0% and 45.7% belong to the old copy, not to the app.** They show only that this file holds the same inputs. Never show them as a result.
 
 ## Known limits
 - Buoys, not boats.
