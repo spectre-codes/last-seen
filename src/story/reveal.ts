@@ -1,92 +1,75 @@
-// The answer, told in steps after the camera has climbed and almost stopped: one light, thirty, all of them,
-// the line round half, the app's search, the real position, the real path. Seconds count from the start of the climb.
+// The answer seen from above, told in steps. Seconds count from the match cut: the lamp becomes a light, the light
+// drifts for 24 hours, what we cannot know grows round it as a glow, the app searches, and the real position shows.
 import type { Answer } from './answer.ts';
-import { clamp, curve, ease, lerp, ramp, smooth } from './curves.ts';
-
-/** Two ways to tell steps 2 to 4. 'clock': the 24 hours pass once and more runs join. 'passes': they pass three times. */
-export type Telling = 'clock' | 'passes';
-
-/** The camera has climbed by now and only creeps from here. */
-export const STILL = 14.6;
-const ONE = 4.2;
-const FEW_RUNS = 30;
+import { clamp, curve, ease, ramp } from './curves.ts';
 
 export interface Beat {
-  /** Model hour of each layer. */
-  one: number; few: number; all: number;
-  /** 0..1: the thirty setting off, the rest appearing, the line round half being drawn. */
-  join: number; show: number; line: number;
-  /** Brightness left to the runs once the search starts. */
-  dim: number;
+  /** Model hour the light and the glow have reached. */
+  hour: number;
+  /** 0..1: the lamp drawing in to a point, the glow showing, the line round half being drawn. */
+  open: number; glow: number; line: number;
+  /** 0..1: brightness of the drifting light. It fades as the glow takes its place. */
+  light: number;
   /** Km the app's boat has run, and whether it is running, stopped by finding, or out of diesel. */
   appKm: number; app: 'waiting' | 'running' | 'found' | 'dry';
-  /** 0..1: the orange marker and the real track. */
-  marker: number; real: number;
+  /** 0..1: the real position, and everything else stepping back for it. */
+  marker: number; dim: number;
   caption: string;
-  result: boolean;
+  /** Which large number is up. */
+  number: 'none' | 'diesel' | 'drift';
 }
 
 export class Reveal {
-  readonly few = FEW_RUNS;
-  readonly at: Record<'one' | 'few' | 'all' | 'grown' | 'line' | 'dim' | 'app' | 'square' | 'stop' | 'marker' | 'real' | 'result' | 'end', number>;
+  readonly at: Record<'drift' | 'grown' | 'line' | 'ask' | 'say' | 'app' | 'square' | 'stop' | 'marker' | 'dive', number>;
   /** Where the app's boat ends: at the find, or when the tank is empty. */
   readonly stopKm: number;
   readonly found: boolean;
   private readonly km: (t: number) => number;
   private readonly clock: (t: number) => number;
+  private readonly hoursLine: string;
 
-  constructor(private readonly a: Answer, readonly telling: Telling, private readonly tankKm: number) {
+  constructor(a: Answer, readonly tankKm: number) {
     this.found = a.app.reachKm !== null;
     this.stopKm = a.app.reachKm ?? tankKm;
-    const one = STILL + 0.2;
-    const passes = telling === 'passes';
-    const few = one + ONE + (passes ? 0.5 : 0);
-    const all = few + (passes ? 5.0 : 5.2);
-    const grown = one + 17.2;
-    const line = grown + 0.5;
-    const dim = line + 4.2;
-    const app = dim + 1.4;
+    const drift = 0.7;
+    const grown = drift + 5.0;
+    const line = grown + 3.3;
+    const ask = line + 2.3;
+    const say = ask + 1.9;
+    const app = say + 0.5;
     const leg = Math.min(a.legKm, this.stopKm);
-    const square = app + clamp(leg / 13, 1.6, 6.5);
-    const stop = square + (this.stopKm - leg) / 3.8;
-    const marker = stop + (this.found ? 1.0 : 2.6);
-    const real = marker + (this.found ? 1.6 : 1.2);
-    const result = real + 2.9;
-    this.at = { one, few, all, grown, line, dim, app, square, stop, marker, real, result, end: result + 1.6 };
-    this.km = curve([[app, 0], [app + 0.9, leg * 0.07], [square, leg], ...(this.stopKm > leg + 0.5 ? [[stop, this.stopKm] as const] : [])]);
-    this.clock = curve([[one, 0], [one + 0.9, 0.75], [few, 5.6], [all, 12.6], [grown - 1, 23.4], [grown, a.hours]]);
+    const square = app + clamp(leg / 19, 1.6, 5);
+    const stop = square + (this.stopKm - leg) / 4.2;
+    const marker = stop + (this.found ? 1.0 : 1.9);
+    this.at = { drift, grown, line, ask, say, app, square, stop, marker, dive: marker + 1.7 };
+    this.km = curve([[app, 0], [app + 0.7, leg * 0.08], [square, leg], ...(this.stopKm > leg + 0.5 ? [[stop, this.stopKm] as const] : [])]);
+    this.clock = curve([[drift, 0], [drift + 0.8, a.hours * 0.09], [grown - 0.9, a.hours * 0.93], [grown, a.hours]]);
+    this.hoursLine = `${Math.round(a.hours)} hours. ${a.legKm.toFixed(0)} km.`;
   }
 
-  get hours(): number { return this.a.hours; }
-
   beat(t: number): Beat {
-    const { at, a } = this;
-    const H = a.hours;
-    const pass = (from: number, to: number): number => H * lerp(ramp(from, to, t), ease(ramp(from, to, t)), 0.55);
-    const once = this.clock(t);
-    const p = this.telling === 'passes';
-    const one = p ? (t < at.few - 0.25 ? pass(at.one, at.one + ONE) : t < at.all - 0.25 ? pass(at.few, at.all - 0.5) : pass(at.all, at.grown)) : once;
+    const { at } = this;
     const app = t < at.app ? 'waiting' : t < at.stop ? 'running' : this.found ? 'found' : 'dry';
     return {
-      one, few: p ? (t < at.all - 0.25 ? pass(at.few, at.all - 0.5) : H) : once, all: p ? pass(at.all, at.grown) : once,
-      join: p ? (t >= at.few ? 1 : 0) : ramp(at.few, at.few + 2.6, t), show: p ? (t >= at.all ? 1 : 0) : ramp(at.all, at.all + 5.5, t),
-      line: ease(ramp(at.line, at.line + 2.0, t)), dim: lerp(1, 0.33, smooth(at.dim, at.dim + 1.4, t)),
+      hour: t <= at.drift ? 0 : this.clock(Math.min(t, at.grown)),
+      open: ease(ramp(0, 0.85, t)), glow: ease(ramp(at.drift + 0.9, at.drift + 3.4, t)), line: ease(ramp(at.line - 0.1, at.line + 1.3, t)),
+      light: 1 - ease(ramp(at.grown + 0.5, at.grown + 2.2, t)),
       appKm: t < at.app ? 0 : Math.min(this.stopKm, this.km(t)), app,
-      marker: ramp(at.marker, at.marker + 0.5, t), real: ease(ramp(at.real, at.result - 0.5, t)),
-      caption: this.caption(t), result: t >= at.result,
+      marker: ramp(at.marker, at.marker + 0.35, t), dim: ease(ramp(at.marker - 0.05, at.marker + 0.35, t)) * (1 - ease(ramp(at.marker + 1.3, at.dive + 0.6, t))),
+      caption: this.caption(t),
+      number: t >= at.marker ? 'drift' : t >= at.app - 0.3 ? 'diesel' : 'none',
     };
   }
 
   private caption(t: number): string {
-    const { at, a } = this;
-    if (t < at.few) return '';
-    if (t < at.grown) return 'It could be any of these.';
-    if (t < at.line) return '';
-    if (t < at.dim + 0.6) return 'Half of the possible positions are inside this line.';
-    if (t < at.app) return '';
-    if (t < at.square) return `Straight out, ${Math.min(a.legKm, this.tankKm).toFixed(0)} km.`;
-    if (t < at.stop) return 'Then a widening square.';
-    if (this.found) return t >= at.marker && t < at.result - 0.5 ? 'Found.' : '';
-    return t < at.result - 0.5 ? 'The diesel runs out. Not found.' : '';
+    const { at } = this;
+    if (t < at.grown - 1.0) return '';
+    if (t < at.grown + 1.0) return this.hoursLine;
+    if (t < at.line) return 'It could be anywhere in this glow.';
+    if (t < at.ask) return 'Half the runs end inside this line.';
+    if (t < at.say) return 'Where would you look now?';
+    if (t < at.stop - 0.1) return 'The app searches. Same boat. Same diesel.';
+    if (t < at.marker) return this.found ? 'Found.' : 'The tank is empty.';
+    return this.found ? 'It was here.' : 'We did not find it. It was here.';
   }
 }

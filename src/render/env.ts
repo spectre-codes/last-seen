@@ -1,8 +1,9 @@
 // The sky as the sea sees it: a hemisphere map (octahedral), blurred in its mip levels.
-// It lights the water, the boat and the clouds' undersides.
+// It lights the water and the boat.
 import * as THREE from 'three';
 import { SKYVIEW_GLSL, type Atmosphere } from './atmosphere.ts';
 import { Pass, target, type Uniforms } from './pass.ts';
+import { PHOTO_GLSL } from './photo.ts';
 
 export const ENV_SIZE = 128;
 export const HEMI_GLSL = /* glsl */ `
@@ -20,19 +21,18 @@ export class SkyEnv {
   readonly rt = target(ENV_SIZE, ENV_SIZE, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private readonly pass: Pass;
 
-  constructor(atmo: Atmosphere, sun: THREE.IUniform<THREE.Vector3>, cloudGlsl: string, cloudUniforms: Uniforms) {
+  constructor(atmo: Atmosphere, sun: THREE.IUniform<THREE.Vector3>, photo: Uniforms) {
     this.pass = new Pass(/* glsl */ `
       ${HEMI_GLSL}
-      uniform sampler2D uSkyLight, uSkyThrough;
-      ${SKYVIEW_GLSL}
-      ${cloudGlsl.replace('uniform vec3 uSun;', '')}
+      uniform sampler2D uSkyLight;
+      ${SKYVIEW_GLSL}${PHOTO_GLSL}
       in vec2 vUv; layout(location = 0) out vec4 o;
       void main() {
         vec3 d = hemiDir(vUv);
         vec3 c = texture(uSkyLight, skyUv(d, 1.0)).rgb;
-        vec4 k = cloudsFrom(vec3(0.0, 0.005, 0.0), d, 1e6, 0.5, 36, 3);
-        o = vec4(c * k.a + k.rgb, 1.0);
-      }`, { ...atmo.uniforms(atmo.sea, sun), ...cloudUniforms, uDip: atmo.sea.dip });
+        if (uPhoto.x > 0.0) c = mix(c, photoSky(d, 4.0), uPhoto.x);
+        o = vec4(c, 1.0);
+      }`, { ...atmo.uniforms(atmo.sea, sun), uDip: atmo.sea.dip, ...photo });
   }
 
   update(renderer: THREE.WebGLRenderer): void {

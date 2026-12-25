@@ -103,7 +103,7 @@ export function buildSpectrum(s: SeaState, seed = 5): Spectrum {
     }
   }
   const big = waves.map((w) => ({ ...w, re: w.re * f, im: w.im * f }))
-    .sort((a, b) => b.re ** 2 + b.im ** 2 - a.re ** 2 - a.im ** 2).slice(0, 220);
+    .sort((a, b) => b.re ** 2 + b.im ** 2 - a.re ** 2 - a.im ** 2).slice(0, 1400);
   // How rough the whole sea looks when single waves are too small to see.
   let slopeVar = 0;
   const slopes = PATCH_M.map((_, c) => { let v = 0; forEachK(c, (i, kx, kz) => { v += 2 * f * f * (re[c][i] ** 2 + im[c][i] ** 2) * (kx * kx + kz * kz); return 0; }); return v; });
@@ -243,8 +243,9 @@ export class Ocean {
     }
   }
 
-  /** Surface height (m) and sideways push at a point, from the 220 biggest waves of the same spectrum. */
-  heightAt(x: number, z: number, time: number): number {
+  /** Surface height (m) at a point, from the biggest waves of the same spectrum. 220 carry a boat; a small buoy needs more. */
+  heightAt(x: number, z: number, time: number, count = 220): number {
+    const waves = this.spectrum.big;
     let px = x;
     let pz = z;
     let h = 0;
@@ -252,7 +253,8 @@ export class Ocean {
       h = 0;
       let dx = 0;
       let dz = 0;
-      for (const w of this.spectrum.big) {
+      for (let i = 0; i < count && i < waves.length; i++) {
+        const w = waves[i];
         const p = w.kx * px + w.kz * pz - w.w * time;
         const c = Math.cos(p);
         const s = Math.sin(p);

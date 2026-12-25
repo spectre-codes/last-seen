@@ -1,25 +1,29 @@
 // Development page for looking at single frames: node scripts/shot.mjs. Not part of the build.
-import story from './data/story-5501724.json';
-import { TextureLoader, Vector3 } from 'three';
+import story from './data/story-7810887.json';
+import sats from './data/clouds.json';
+import { TextureLoader, Vector3, type Texture } from 'three';
 import { Boat } from './render/boat.ts';
+import { PhotoSky, SKY_NAMES, type SkyName } from './render/photo.ts';
 import { QUALITY, World, type View } from './render/world.ts';
 import { heavens, whenSunAt } from './story/ephemeris.ts';
 
 const { case: c, sea } = story;
-const world = new World(document.querySelector('canvas')!, sea);
+const load = (f: string): Promise<Texture> => new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}sky/${f}.webp`);
+const [near, wide, ...skies] = await Promise.all(['indian-near', 'indian-wide', ...SKY_NAMES].map(load));
+const photo = new PhotoSky(Object.fromEntries(SKY_NAMES.map((n, i) => [n, skies[i]])) as Record<SkyName, Texture>);
+const world = new World(document.querySelector('canvas')!, sea, photo, { meta: sats.indian, near, wide, lat0: c.lat0, lon0: c.lon0 });
 world.setStars(await (await fetch(`${import.meta.env.BASE_URL}stars.bin`)).arrayBuffer());
 const boat = new Boat(await (await fetch(`${import.meta.env.BASE_URL}boat.bin`)).arrayBuffer(), await new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}wood.webp`), world.lighting);
 world.addBoat(boat);
 world.resize(innerWidth, innerHeight);
 const rad = Math.PI / 180;
-export interface LabShot extends Partial<View> { sun: number; exp: number; t?: number; frames?: number; cover?: number; fuel?: number; lamp?: number; wake?: number; bh?: number; eye?: [number, number, number]; high?: number }
+export interface LabShot extends Partial<View> { sun: number; exp: number; t?: number; frames?: number; fuel?: number; lamp?: number; wake?: number; bh?: number; eye?: [number, number, number] }
 Object.assign(window, {
   world,
   shot: (s: LabShot): string => {
     world.setHeavens(heavens(whenSunAt(s.sun, new Date(sea.time.replace('Z', ':00Z').replace(':00:00Z', ':00Z')), c.lat0, c.lon0), c.lat0, c.lon0));
     const v: View = { x: s.x ?? 0, y: s.y ?? 0, alt: s.alt ?? 2.2, heading: (s.heading ?? 284) * rad, pitch: (s.pitch ?? 2) * rad, roll: (s.roll ?? 0) * rad, fov: s.fov ?? 50 };
     world.exposure = s.exp;
-    world.clouds.uniforms.uCloudAmount.value.set(s.cover ?? 0.46, s.high ?? 1, 1, 1);
     boat.heading = (s.bh ?? 284) * rad;
     boat.fuel = s.fuel ?? 1;
     boat.u.uLamp.value = s.lamp ?? 0;

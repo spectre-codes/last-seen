@@ -5,12 +5,14 @@ import * as THREE from 'three';
 import type { Heavens } from '../story/ephemeris.ts';
 import { Atmosphere, EARTH_KM, SKYVIEW_GLSL, dipAngle } from './atmosphere.ts';
 import type { Boat } from './boat.ts';
-import { CLOUD_GLSL, Clouds } from './clouds.ts';
+import type { Buoy } from './buoy.ts';
 import { SkyEnv } from './env.ts';
 import { GpuTimer } from './gputime.ts';
 import { Grade } from './grade.ts';
 import { Ocean, type SeaState } from './ocean.ts';
+import { PHOTO_GLSL, type PhotoSky } from './photo.ts';
 import { Pass, target, uni, type Uniforms } from './pass.ts';
+import { SAT_GLSL, SAT_VIEW_GLSL, Satellite, type SatMeta } from './satellite.ts';
 import { makeSea } from './sea.ts';
 
 /** Where the camera is. x, y: km east and north of the last seen point. */
@@ -27,12 +29,12 @@ export interface View {
   fov: number;
 }
 
-export interface Quality { scale: number; cloudDiv: number; cloudSteps: [number, number]; rings: number; sectors: number; msaa: number }
+export interface Quality { scale: number; rings: number; sectors: number; msaa: number }
 
 export const QUALITY: Record<'high' | 'mid' | 'low', Quality> = {
-  high: { scale: 1, cloudDiv: 2.5, cloudSteps: [84, 5], rings: 380, sectors: 340, msaa: 2 },
-  mid: { scale: 0.85, cloudDiv: 4, cloudSteps: [60, 4], rings: 320, sectors: 280, msaa: 2 },
-  low: { scale: 0.8, cloudDiv: 4, cloudSteps: [42, 3], rings: 220, sectors: 180, msaa: 0 },
+  high: { scale: 1, rings: 380, sectors: 340, msaa: 2 },
+  mid: { scale: 0.85, rings: 320, sectors: 280, msaa: 2 },
+  low: { scale: 0.8, rings: 220, sectors: 180, msaa: 0 },
 };
 
 export class World {
@@ -44,7 +46,7 @@ export class World {
   readonly ocean: Ocean;
   readonly atmo: Atmosphere;
   readonly env: SkyEnv;
-  readonly clouds: Clouds;
+  readonly sat: Satellite;
   readonly grade = new Grade();
   readonly seaU: Uniforms;
   readonly sun = uni(new THREE.Vector3(0, 1, 0));
@@ -54,8 +56,7 @@ export class World {
   readonly origin = uni(new THREE.Vector2());
   boat: Boat | null = null;
   readonly timer: GpuTimer;
-  /** A gap in the clouds, chart km. Outer 0 means none. */
-  readonly gap = { x: 0, y: 0, inner: 0, outer: 0 };
+  buoy: Buoy | null = null;
   exposure = 1;
   /** A second small picture laid into this one. Place and size as shares of the frame, from the bottom left. */
   inset: { scene: THREE.Scene; camera: THREE.Camera; x: number; y: number; w: number; h: number } | null = null;
@@ -74,13 +75,15 @@ export class World {
   private sea: THREE.Mesh;
   private readonly seaShared: Uniforms;
   private frame = 0;
+  /** The Sun and the picture of the sky when the sky's light was last worked out. */
+  private readonly envSun = new THREE.Vector3();
+  private readonly envSky = new THREE.Vector4();
   private readonly windTo: THREE.Vector2;
-  private lastOrigin = new THREE.Vector2(NaN, NaN);
   private quality: Quality = QUALITY.high;
   private scale = 1;
   private size: [number, number] = [1, 1];
 
-  constructor(canvas: HTMLCanvasElement, sea: SeaState) {
+  constructor(canvas: HTMLCanvasElement, sea: SeaState, readonly photo: PhotoSky, sat: { meta: SatMeta; near: THREE.Texture; wide: THREE.Texture; lat0: number; lon0: number }) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
     this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -90,8 +93,8 @@ export class World {
     this.timer = new GpuTimer(r.getContext() as WebGL2RenderingContext);
     this.atmo = new Atmosphere(r);
     this.ocean = new Ocean(r, sea);
-    this.clouds = new Clouds(r, this.atmo, this.sun);
-    this.env = new SkyEnv(this.atmo, this.sun, CLOUD_GLSL, this.clouds.uniforms);
+    this.sat = new Satellite(r, this.atmo, this.sun, sat.meta, sat.near, sat.wide, sat.lat0, sat.lon0);
+    this.env = new SkyEnv(this.atmo, this.sun, photo.u);
     this.hdr = target(4, 4, { depthBuffer: true });
     const from = (sea.wind_direction * Math.PI) / 180;
     this.windTo = new THREE.Vector2(Math.sin(from), -Math.cos(from));
@@ -102,11 +105,11 @@ export class World {
       uDisp0: uni(null), uDisp1: uni(null), uDisp2: uni(null), uDisp3: uni(null),
       uSlope0: uni(null), uSlope1: uni(null), uSlope2: uni(null), uSlope3: uni(null),
       uTile0: uni(new THREE.Vector2()), uTile1: uni(new THREE.Vector2()), uTile2: uni(new THREE.Vector2()), uTile3: uni(new THREE.Vector2()),
-      uPatch: uni(this.ocean.patch), uEnv: uni(this.env.rt.texture), uCover: this.clouds.uniforms.uCover,
-      uCloudAmount: this.clouds.uniforms.uCloudAmount, uCloudAt: this.clouds.uniforms.uCloudAt, uClear: this.clouds.uniforms.uClear, uEye: this.eye, uMoon: this.moon,
+      uPatch: uni(this.ocean.patch), uEnv: uni(this.env.rt.texture), ...this.sat.u, ...photo.u, uEye: this.eye, uMoon: this.moon,
       uMoonLight: uni(new THREE.Vector3()), uCapillary: uni(0.0012 + 0.0009 * sea.wind_speed_ms), uRough: uni(0.0012 + 0.0009 * sea.wind_speed_ms + this.ocean.spectrum.slopeVar / 2), uCrest: uni(sea.wave_height * 0.55),
-      uHull: uni(blank), uWake: uni(0), uSlap: uni(0), uLamp: uni(0), uLampAt: uni(new THREE.Vector3()), uToBoat: uni(new THREE.Matrix4().makeTranslation(0, 1e6, 0)),
+      uHull: uni(blank), uWake: uni(0), uSlap: uni(0), uLamp: uni(0), uLampAt: uni(new THREE.Vector3()), uToBoat: uni(new THREE.Matrix4().makeTranslation(1e6, 1e6, 0)),
       uChart: uni(blank), uChartAt: uni(new THREE.Vector4()), uStripA: uni(new THREE.Vector3()), uStripB: uni(new THREE.Vector3()),
+      uFoam: uni(1), uFloatAt: uni(new THREE.Vector4()), uGlow: uni(blank), uGlowAt: uni(new THREE.Vector4()), uGlowLow: uni(new THREE.Vector3(0.015, 0.20, 0.26)), uGlowHigh: uni(new THREE.Vector3(0.10, 0.62, 0.58)),
     };
     const s = makeSea(this.seaShared, this.quality.rings, this.quality.sectors);
     this.sea = s.mesh;
@@ -115,15 +118,15 @@ export class World {
 
     this.skyU = {
       uSkyLight: uni(this.atmo.camera.rt.textures[0]), uSkyThrough: uni(this.atmo.camera.rt.textures[1]), uDip: this.atmo.camera.dip, uSun: this.sun,
-      uCloud: uni(null), uRay: uni(new THREE.Matrix4()), uMoon: this.moon, uMoonLit: uni(1), uPix: uni(0.001),
+      ...this.sat.u, ...photo.u, uEye: this.eye, uRay: uni(new THREE.Matrix4()), uMoon: this.moon, uMoonLit: uni(1), uPix: uni(0.001),
     };
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: this.skyU, depthWrite: false, depthFunc: THREE.LessEqualDepth,
       vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform sampler2D uSkyLight, uSkyThrough, uCloud; uniform mat4 uRay; uniform vec3 uMoon; uniform float uPix, uMoonLit;
-        ${SKYVIEW_GLSL}
+        uniform sampler2D uSkyLight, uSkyThrough; uniform mat4 uRay; uniform vec3 uMoon; uniform float uPix, uMoonLit;
+        ${SKYVIEW_GLSL}${PHOTO_GLSL}
         in vec2 vUv; layout(location = 0) out vec4 o;
         void main() {
           vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
@@ -148,8 +151,9 @@ export class World {
               c += thr * (lit * 14.0 + 0.10) * uMoonLit * smoothstep(1.0, 0.86, rr);
             }
           }
-          vec4 k = texture(uCloud, vUv);
-          o = vec4(c * k.a + k.rgb, 1.0);
+          // The photograph has its own Sun, with the glare a lens really gives it.
+          if (uPhoto.x > 0.0) c = mix(c, photoSky(d, 0.0), uPhoto.x);
+          o = vec4(c, 1.0);
         }`,
     }));
     this.sky.frustumCulled = false;
@@ -163,17 +167,20 @@ export class World {
       vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform sampler2D uSkyLight, uSkyThrough, uCloud; uniform mat4 uRay; uniform float uPix;
+        uniform sampler2D uSkyLight, uSkyThrough; uniform mat4 uRay; uniform float uPix; uniform vec3 uEye;
         ${SKYVIEW_GLSL}
+        ${SAT_GLSL}
+        ${SAT_VIEW_GLSL}
         in vec2 vUv; layout(location = 0) out vec4 o;
         void main() {
           vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
           vec3 d = normalize(f.xyz);   // not divided by f.w: that is 1/far, which rounds to 0 at some heights and blanks the frame
           float edge = smoothstep(5.0 * uPix, 16.0 * uPix, -uDip - asin(d.y));
           if (edge <= 0.0) discard;
-          vec4 k = texture(uCloud, vUv);
+          vec4 k = satFrom(vec3(0.0, uEye.y * 1e-3, 0.0), d, uPix * 1.25);
+          k = vec4(k.rgb * uSatOn, mix(1.0, k.a, uSatOn));
           vec2 uv = skyUv(d, -1.0);
-          o = vec4((k.rgb * texture(uSkyThrough, uv).rgb + texture(uSkyLight, uv).rgb * (1.0 - k.a)) * edge, mix(1.0, k.a, edge));
+          o = vec4((k.rgb * texture(uSkyThrough, uv).rgb + texture(uSkyLight, uv).rgb * mix(vec3(1.0), HIGH_AIR, uSatOn) * (1.0 - k.a)) * edge, mix(1.0, k.a, edge));
         }`,
     }));
     this.overcast.frustumCulled = false;
@@ -182,7 +189,7 @@ export class World {
 
     this.stars = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uSpin: uni(new THREE.Matrix3()), uCloud: this.skyU.uCloud, uSkyThrough: this.skyU.uSkyThrough, uDip: this.skyU.uDip, uSun: this.sun, uGain: uni(1), uDot: uni(2), uRes: this.res },
+      uniforms: { uSpin: uni(new THREE.Matrix3()), uPhoto: photo.u.uPhoto, uSkyThrough: this.skyU.uSkyThrough, uDip: this.skyU.uDip, uSun: this.sun, uGain: uni(1), uDot: uni(2), uRes: this.res },
       vertexShader: /* glsl */ `
         precision highp float;
         in vec4 star; uniform mat3 uSpin; uniform float uGain, uDot; uniform sampler2D uSkyThrough; ${SKYVIEW_GLSL}
@@ -199,8 +206,8 @@ export class World {
           gl_PointSize = uDot * (mag < 1.0 ? 1.5 - 0.15 * mag : 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        precision highp float; in vec3 vCol; uniform sampler2D uCloud; uniform vec2 uRes; layout(location = 0) out vec4 o;
-        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; o = vec4(vCol * exp(-3.5 * dot(q, q)) * texture(uCloud, gl_FragCoord.xy / uRes).a, 1.0); }`,
+        precision highp float; in vec3 vCol; uniform vec4 uPhoto; layout(location = 0) out vec4 o;
+        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; o = vec4(vCol * exp(-3.5 * dot(q, q)) * (1.0 - uPhoto.x), 1.0); }`,
     }));
     this.stars.frustumCulled = false;
     this.stars.renderOrder = 6;
@@ -224,6 +231,11 @@ export class World {
 
   /** What boats and markers need to be lit like everything else. */
   get lighting(): Uniforms { return this.seaShared; }
+
+  addBuoy(b: Buoy): void {
+    this.buoy = b;
+    this.scene.add(b.mesh);
+  }
 
   addBoat(b: Boat): void {
     this.boat = b;
@@ -267,7 +279,6 @@ export class World {
       this.hdr = target(iw, ih, { depthBuffer: true, samples: this.quality.msaa });
     } else this.hdr.setSize(iw, ih);
     this.flat.setSize(iw, ih);
-    this.clouds.resize(Math.ceil(iw / this.quality.cloudDiv), Math.ceil(ih / this.quality.cloudDiv));
     this.grade.resize(iw, ih, w, h);
     this.res.value.set(iw, ih);
     (this.stars.material as THREE.ShaderMaterial).uniforms.uDot.value = Math.max(1.6, ih / 520);
@@ -277,9 +288,6 @@ export class World {
     (this.stars.material as THREE.ShaderMaterial).uniforms.uGain.value = gain;
     this.skyU.uMoonLit.value = moon;
   }
-
-  /** Cloud in front of each pixel; alpha is how much shows through. For marks that clouds should hide. */
-  get cloudMap(): THREE.IUniform { return this.skyU.uCloud; }
 
   get renderHeight(): number { return this.hdr.height; }
 
@@ -351,6 +359,7 @@ export class World {
   warm(v: View): void {
     const hidden: THREE.Object3D[] = [];
     this.marks.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } });
+    if (this.buoy) this.buoy.on = true;
     const { fade } = this;
     this.fade = 0;
     if (this.boat) this.inset = { ...this.boat.can, x: 0, y: 0, w: 0.1, h: 0.1 };
@@ -362,6 +371,7 @@ export class World {
     }
     this.fade = fade;
     this.inset = null;
+    if (this.buoy) this.buoy.on = false;
     for (const o of hidden) o.visible = false;
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the graphics card
@@ -369,29 +379,31 @@ export class World {
 
   render(v: View, time: number): void {
     const r = this.renderer;
-    const altKm = v.alt / 1000;
+    // In the trough of a wave the eye can be below mean sea level. The air and the horizon are worked out from just above it.
+    const alt = Math.max(v.alt, 0.3);
+    const altKm = alt / 1000;
     this.frame++;
     const time_ = this.timer;
     time_.run('air', () => {
       this.atmo.camera.update(r, altKm, this.sun.value.y);
       this.atmo.sea.update(r, 0.002, this.sun.value.y);
     });
-    const cu = this.clouds.uniforms;
-    const [cx, cy] = [23.0 + time * 0.004, 7.0];
-    cu.uCloudAt.value.set(v.x + cx, -v.y + cy);
-    cu.uClear.value.set(this.gap.x + cx, -this.gap.y + cy, this.gap.inner, this.gap.outer);
-    if (this.frame % 6 === 1) time_.run('env', () => this.env.update(r));
+    this.sat.u.uCloudAt.value.set(v.x, -v.y);
+    // The satellite's clouds exist only for a camera above them. On the way through, the air is clear.
+    this.sat.u.uSatOn.value = THREE.MathUtils.smoothstep(Math.log(alt), Math.log(4_000), Math.log(11_000));
+    // The sky's light on the water is renewed every sixth frame, and at once when a cut changes the hour.
+    const p = this.photo.u.uPhoto.value as THREE.Vector4;
+    const cut = this.envSun.dot(this.sun.value) < 0.99995 || Math.abs(p.x - this.envSky.x) + Math.abs(p.y - this.envSky.y) > 0.1;
+    if (this.frame % 6 === 1 || cut) {
+      this.envSun.copy(this.sun.value);
+      this.envSky.copy(p);
+      time_.run('env', () => this.env.update(r));
+    }
     if (v.alt < 30_000) time_.run('waves', () => this.ocean.update(r, time));
 
     const c = this.camera;
     const viewRot = new THREE.Matrix4().extractRotation(c.matrixWorld);
     const ray = new THREE.Matrix4().multiplyMatrices(viewRot, c.projectionMatrixInverse);
-    const vp = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    const move = new THREE.Vector2();
-    if (!Number.isNaN(this.lastOrigin.x)) move.set((v.x - this.lastOrigin.x) * 1000, -(v.y - this.lastOrigin.y) * 1000);
-    this.lastOrigin.copy(this.origin.value);
-    time_.run('clouds', () => this.clouds.render(r, altKm, ray, vp, move, this.quality.cloudSteps));
-    this.skyU.uCloud.value = this.clouds.texture;
     this.overcast.visible = v.alt > 350;
     this.skyU.uRay.value.copy(ray);
     this.skyU.uPix.value = ((c.fov * Math.PI) / 180 / this.hdr.height) * 0.8;
@@ -407,10 +419,10 @@ export class World {
       u[`uTile${i}`].value.set(m(v.x), m(-v.y));
     }
     const horizon = dipAngle(altKm) * EARTH_KM * 1000;
-    const inner = Math.max(0.25, v.alt * 0.12);
+    const inner = Math.max(0.2, alt * 0.12);
     // Low down, spend all triangles in front of the camera. High up, cover the whole circle.
     const down = THREE.MathUtils.smoothstep(-v.pitch, 0.35, 1.0);
-    const half = THREE.MathUtils.lerp(((c.fov * c.aspect) / 2) * (Math.PI / 180) + 0.35, Math.PI, down);
+    const half = THREE.MathUtils.lerp(((c.fov * c.aspect) / 2) * (Math.PI / 180) + (v.alt < 5 ? 0.95 : 0.35), Math.PI, down); // waves push the nearest water sideways, so low down it reaches further round
     u.uFan.value.set(v.heading - Math.PI / 2, Math.min(Math.PI, half), inner, Math.log((horizon * 1.02 + 6000) / inner));
     u.uFlat.value = 1 - THREE.MathUtils.smoothstep(v.alt, 8_000, 25_000);
     u.uFlatF.value = v.alt < 30_000 ? 1 : 0;
@@ -419,15 +431,22 @@ export class World {
       this.boat.haloPx.value = (this.hdr.height / 2) * c.projectionMatrix.elements[5];
       this.boat.haloLeast.value = 20 * (this.hdr.height / 1080);
       const at = this.place(this.boat.x, this.boat.y);
-      this.boat.group.visible = at.distanceTo(c.position) < 2500; // under two pixels long beyond that
+      this.boat.group.visible = !this.boat.away && at.distanceTo(c.position) < 2500; // under two pixels long beyond that
       if (this.boat.group.visible) {
         u.uToBoat.value.copy(this.boat.place(at)).invert();
         const b = this.boat;
         time_.run('shadow', () => b.renderShadow(r, this.sun.value.y > -0.02 ? this.sun.value : new THREE.Vector3(0, 1, 0.01).normalize()));
-      } else u.uToBoat.value.makeTranslation(0, 1e6, 0);
+      } else u.uToBoat.value.makeTranslation(1e6, 1e6, 0);
     }
 
-    let picture = this.quality.msaa && !(this.boat && !this.boat.group.visible) ? this.hdr : this.flat;
+    if (this.buoy) {
+      const at = this.place(this.buoy.x, this.buoy.y);
+      this.buoy.mesh.visible = this.buoy.on && at.distanceTo(c.position) < 900;
+      if (this.buoy.mesh.visible) this.buoy.place(at);
+      u.uFloatAt.value.set(at.x, at.z, this.buoy.waterline, this.buoy.mesh.visible ? 1 : 0);
+    }
+
+    let picture = this.quality.msaa && v.alt < 2500 ? this.hdr : this.flat;
     time_.run('scene', () => {
       r.setRenderTarget(picture);
       r.clear(true, true, false);

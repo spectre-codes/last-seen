@@ -15,7 +15,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ERDDAP = "https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/OSMC_RealTime.csv"
+# The same NOAA observations from two of its servers. The second keeps 90 days and has fewer fixes per day.
+ERDDAP = ["https://erddap.aoml.noaa.gov/gdp/erddap/tabledap/OSMC_RealTime.csv",
+          "https://osmc.noaa.gov/erddap/tabledap/OSMC_30day.csv"]
 MARINE = "https://marine-api.open-meteo.com/v1/marine"
 WIND = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -25,11 +27,21 @@ def get(url: str) -> str:
         return r.read().decode()
 
 
+def fixes_of(q: str) -> list[list[str]]:
+    for server in ERDDAP:
+        try:
+            with urllib.request.urlopen(server + urllib.parse.quote(q, safe="?&=,:"), timeout=25) as r:
+                return list(csv.reader(io.StringIO(r.read().decode())))[2:]
+        except OSError as e:
+            print("no answer from", server.split("/")[2], e)
+    raise SystemExit("no NOAA server answered")
+
+
 def main(pid: str) -> None:
     data = json.loads((ROOT / "data/real_buoy_dataset_2026.json").read_text())
     c = next(x for x in data["test"] if x["platform_code"] == pid)
     q = f'?platform_code,time,latitude,longitude&platform_code="{pid}"&time>={c["t_start"]}&time<={c["t_end"]}'
-    rows = list(csv.reader(io.StringIO(get(ERDDAP + urllib.parse.quote(q, safe="?&=,:")))))[2:]
+    rows = fixes_of(q)
     fixes = sorted({(r[1], float(r[2]), float(r[3])) for r in rows})
     assert (fixes[0][1], fixes[0][2]) == (c["lat0"], c["lon0"]), "start fix differs from the dataset"
     assert (fixes[-1][1], fixes[-1][2]) == (c["lat_true"], c["lon_true"]), "end fix differs from the dataset"

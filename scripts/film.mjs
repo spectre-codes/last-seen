@@ -1,6 +1,6 @@
 // Plays the story on a scripted clock and saves frames.
 // Usage: node scripts/film.mjs <outDir> <WxH> <how: square|skip|draw> <marks: "phase:sec,phase:sec"> [query]
-// Marks are phase times, e.g. "opening:2,plan:0.5,run:6,dead:2,climb:12,end:1".
+// Marks are phase times, e.g. "opening:2,run:3,dead:2,lost:5,above:12,end:1". With "draw" the visitor's own search follows the film.
 import { mkdirSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 const [dir, size, how, list, query = ''] = process.argv.slice(2);
@@ -17,18 +17,18 @@ let i = 0;
 for (const { ph, t } of marks) {
   const r = await p.evaluate(async ([ph, t, how]) => {
     const { tale } = window.lastSeen;
-    const order = ['opening', 'rise', 'plan', 'run', 'dead', 'climb', 'end'];
-    for (let n = 0; n < 6000; n++) {
+    const order = how === 'draw' ? ['plan', 'run', 'dead', 'above', 'dive', 'end'] : ['opening', 'rise', 'run', 'dead', 'lost', 'above', 'dive', 'end'];
+    if (how === 'draw' && !tale.own) { tale.again(); for (let n = 0; n < 60 && tale.phase !== 'plan'; n++) window.frame(1 / 30, false); }
+    for (let n = 0; n < 9000; n++) {
       const past = order.indexOf(tale.phase) > order.indexOf(ph);
       if ((tale.phase === ph && tale.t >= t) || past) return `${tale.phase} ${tale.t.toFixed(2)}`;
       if (tale.phase === 'opening' && ph !== 'opening') { how === 'skip' ? tale.skip() : tale.search(); }
-      if (tale.phase === 'plan' && order.indexOf(ph) > 2 && !tale.drove) {
+      if (how === 'draw' && tale.phase === 'plan' && ph !== 'plan' && !tale.drove) {
         tale.drove = true;
-        if (how === 'square') tale.searchLastSeen();
-        if (how === 'draw') for (let k = 0; k < 900; k++) { const a = k / 40; tale.steer(-2 - a * 1.1 * Math.cos(a), 1 + a * 1.0 * Math.sin(a)); }
+        for (let k = 0; k < 900; k++) { const a = k / 40; tale.steer(-2 - a * 1.1 * Math.cos(a), 1 + a * 1.0 * Math.sin(a)); }
       }
-      // Only the last frames before a mark are drawn: enough for the clouds to settle.
-      window.frame(1 / 30, tale.phase === ph && t - tale.t < 0.7);
+      // Only the last frames before a mark are drawn: enough for the foam to settle.
+      window.frame(1 / 30, tale.phase === ph && t - tale.t < 0.5);
     }
     return 'gave up';
   }, [ph, t, how]);

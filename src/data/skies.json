@@ -1,0 +1,21 @@
+{
+ "ceiling": 10.0,
+ "gamma": 2.6,
+ "skies": {
+  "low": {
+   "from": "kloppenheim_06_puresky",
+   "sunAt": 0.6119,
+   "sunAlt": 4.6
+  },
+  "dusk": {
+   "from": "evening_road_01_puresky",
+   "sunAt": 0.5968,
+   "sunAlt": 10.0
+  },
+  "day": {
+   "from": "kloofendal_48d_partly_cloudy_puresky",
+   "sunAt": 0.5951,
+   "sunAlt": 47.9
+  }
+ }
+}

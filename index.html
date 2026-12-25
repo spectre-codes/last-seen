@@ -6,15 +6,18 @@
 <meta name="theme-color" content="#05080c">
 <title>Last Seen</title>
 <meta name="description" content="A boat is missing. You have one boat and one tank of diesel. Tested on real drifting buoys.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2305080c'/><circle cx='8' cy='8' r='3' fill='%23ff5a26'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2305080c'/><circle cx='8' cy='8' r='3' fill='%23ffb35c'/></svg>">
 <link rel="preload" href="/boat.bin" as="fetch" crossorigin>
 <link rel="preload" href="/stars.bin" as="fetch" crossorigin>
 </head>
 <body>
 <canvas id="sea" tabindex="0" aria-label="The sea. In the search, drag to draw your route, or use the arrow keys."></canvas>
 <p id="wait">Loading the sea.</p>
-<div id="labels" aria-hidden="true"><div id="scale" class="off"><span></span></div><div id="tank" class="off"></div></div>
+<div id="labels" aria-hidden="true"><div id="scale" class="off"><span></span></div></div>
 <main id="stage">
+  <h1 id="title">Last Seen<small>Where to search when a boat has no signal.</small></h1>
+  <p id="tag"></p>
+  <p id="num" class="off"><b></b><span></span></p>
   <div id="words" aria-live="polite"><p id="say" class="off"></p><div id="acts" class="off"></div></div>
 </main>
 <nav id="corner">

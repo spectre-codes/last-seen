@@ -93,7 +93,7 @@ export class Sound {
     set(this.lapTone.frequency, 600 + 900 * slap, 0.1);
     set(this.wind.gain, (0.07 + 0.32 * (1 - near) * air) * (0.75 + 0.25 * Math.sin(now * 0.7) * Math.sin(now * 0.23)), 0.4);
     set(this.windTone.frequency, 380 + 260 * (1 - near) + 90 * Math.sin(now * 0.31), 0.5);
-    const running = s.phase === 'opening' || s.phase === 'rise' || s.phase === 'plan' || s.phase === 'run' || (s.phase === 'dead' && s.engine > 0);
+    const running = (s.phase === 'opening' && s.t > 3) || s.phase === 'rise' || s.phase === 'plan' || s.phase === 'run' || (s.phase === 'dead' && s.engine > 0);
     const load = s.phase === 'run' || s.phase === 'plan' ? 1 : 0.35;
     set(this.engine.gain, running ? (0.16 + 0.5 * near) * (s.phase === 'dead' ? s.engine : 1) : 0, s.phase === 'dead' ? 0.02 : 0.2);
     // A one-cylinder diesel: one thump per firing.
@@ -104,10 +104,10 @@ export class Sound {
       this.nextBeat += gap * (1 + (Math.random() - 0.5) * (s.phase === 'dead' ? 0.6 : 0.05));
     }
     // One soft tick per hour of drift, rising a little as the day goes by.
-    const h = Math.floor(s.beat?.one ?? 0);
-    if (s.phase === 'climb' && h > this.lastHour && h <= 24) this.ping(180 + h * 9, 0.045, 0.5);
+    const h = Math.floor(s.beat?.hour ?? 0);
+    if (s.phase === 'above' && h > this.lastHour && h <= 24) this.ping(180 + h * 9, 0.03, 0.5);
     this.lastHour = h;
-    set(this.high.gain, s.phase === 'climb' || s.phase === 'end' ? 0.11 * smooth(8, 20, s.phase === 'end' ? 30 : s.t) : 0, 0.8);
+    set(this.high.gain, s.phase === 'above' ? 0.05 * smooth(3, 12, s.t) : 0, 0.8);
     if (s.buoyLit && !this.rang) {
       this.ping(293.7, 0.20, 3.2);
       this.ping(440.5, 0.10, 3.6);

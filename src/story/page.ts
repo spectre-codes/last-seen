@@ -2,22 +2,28 @@
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
 import type { Answer } from './answer.ts';
-import { canPlace, type Status, type Story } from './story.ts';
+import { SHOTS, type Status, type Story } from './story.ts';
 
-interface Meta { id: string; basin: string; start: string; end: string; sea: { wave_height: number; wind_speed_ms: number; time: string } }
+interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; sea: { wave_height: number; wind_speed_ms: number; time: string } }
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const km = (n: number): string => `${n.toFixed(1)} km`;
+/** A number and its unit never part at the end of a line. */
+const km = (n: number): string => `<i>${n.toFixed(1)} km</i>`;
+const date = (iso: string, o: Intl.DateTimeFormatOptions): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
+const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const;
 
 export class Page {
   private readonly say = $<HTMLParagraphElement>('say');
   private readonly acts = $('acts');
   private readonly labels = new Map<string, { e: HTMLElement; side: number; on: boolean }>();
+  private readonly bar = $('scale');
+  private readonly num = $('num');
+  private readonly tag = $('tag');
   private shown = '';
   private actsShown = '';
+  private numShown = '';
+  private tagShown = '';
   private swap = 0;
   private actSwap = 0;
-  private readonly bar = $('scale');
-  private readonly tank = $('tank');
 
   constructor(private readonly story: Story, private readonly world: World, private readonly answer: Answer, private readonly meta: Meta) {
     this.notes();
@@ -33,53 +39,92 @@ export class Page {
         this.say.innerHTML = text;
         this.say.classList.toggle('small', small);
         if (text) this.say.classList.remove('off');
-      }, this.say.innerHTML ? 380 : 50); // one frame at least, so the first words fade in too
+      }, this.say.innerHTML && s.phase !== 'dead' ? 240 : 30); // one frame at least, so the first words fade in too
     }
     this.buttons(s);
     $('skip').hidden = s.phase === 'end';
     $('sea').classList.toggle('draw', s.phase === 'plan');
+    $('title').classList.toggle('off', s.phase !== 'opening');
+    this.number(s);
+    this.kind(s);
     this.place(s);
     this.scale();
-    this.diesel(s);
   }
 
   private line(s: Status): [string, boolean] {
-    if (s.phase === 'opening') {
-      if (s.t < 1.4) return ['', false];
-      if (s.t < 4.9) return ['A boat is missing.', false];
-      if (s.t < 9.0) return ['Last seen here, 24 hours ago.', false];
-      return ['You have one boat and one tank of diesel.', false];
+    switch (s.phase) {
+      case 'opening': return [s.t < 0.15 ? '' : s.t < SHOTS[1] - 0.2 ? 'A boat is missing.' : s.t < SHOTS[2] - 0.2 ? 'Last seen here, 24 hours ago.' : 'One boat. One tank of diesel. Where would you look?', false];
+      case 'rise': return [s.t < 0.5 ? '' : 'You start where it was last seen.', false];
+      case 'plan': return [s.plannedKm < 0.5 ? 'Drag across the water. The boat follows your line until the diesel runs out.' : 'Keep drawing until the tank is empty.', true];
+      case 'run': return [s.own ? '' : s.t < 1.2 ? 'You start where it was last seen.' : 'Then wider, and wider.', false];
+      case 'dead': return [s.t < 1.2 ? '' : 'Nothing. And the tank is empty.', false];
+      case 'lost': return [s.t < 0.2 || s.t > 4.6 ? '' : 'Its engine stopped. The sea did not.', false];
+      case 'above': return [s.beat!.caption, false];
+      case 'dive': return ['', false];
+      case 'end': return [s.t < 4.2 ? `This was a real NOAA buoy. The boat is a story. The drift is real.` : this.verdict(s), false];
     }
-    if (s.phase === 'plan') {
-      if (s.plannedKm < 0.5) return ['Drag across the water. The boat follows your line until the diesel runs out.', true];
-      return [`${Math.max(0, TANK_KM - s.plannedKm).toFixed(0)} km of diesel left to use. Keep drawing.`, true];
-    }
-    if (s.beat) return s.beat.result ? [this.verdict(s), false] : [s.beat.caption, false];
-    return ['', false];
   }
 
-  /** One line: how far it drifted, how far off the app was, who found it. */
+  /** How far it drifted, how far off the app was, who found it, and where that comes from. */
   verdict(s: Status): string {
-    const { answer: a } = this;
-    const app = a.app.found ? `The app was ${km(a.missKm)} off and found it.` : `The app was ${km(a.missKm)} off and missed it.`;
-    const you = s.skipped || !s.mine
-      ? a.aroundLastSeen.found ? 'Searching around the last seen point finds it too.' : 'Searching around the last seen point does not.'
-      : s.mine.found ? 'So did you.' : a.app.found ? 'You did not.' : 'So did you.';
-    const mine = !a.app.found && s.mine && !s.skipped ? (s.mine.found ? 'You found it.' : 'You missed it too.') : you;
-    return `<b>It drifted ${km(a.driftKm)}.</b> ${app} ${mine}`;
+    const { answer: a, meta: m } = this;
+    const app = `The app was ${km(a.missKm)} off and ${a.app.found ? 'found' : 'missed'} it.`;
+    const other = s.own && s.mine
+      ? s.mine.found ? 'You found it.' : a.app.found ? 'You did not.' : 'You missed it too.'
+      : a.aroundLastSeen.found ? 'A search where it was last seen finds it too.' : 'A search where it was last seen does not.';
+    return `It drifted <b>${a.driftKm.toFixed(1)} km</b>. ${app} ${other}<small>NOAA buoy ${m.id}, ${this.span()}</small>`;
+  }
+
+  private span(): string {
+    const { start, end } = this.meta;
+    const same = date(start, { month: 'long', year: 'numeric' }) === date(end, { month: 'long', year: 'numeric' });
+    return `${date(start, same ? { day: 'numeric' } : DAY)} to ${date(end, DAY)}`;
+  }
+
+  /** One large number at a time, always in the same place. */
+  private number(s: Status): void {
+    const b = s.beat;
+    let [big, under] = ['', ''];
+    if ((s.phase === 'rise' && s.t > 3.4) || s.phase === 'run' || (s.phase === 'plan' && s.plannedKm > 0.5)) [big, under] = [`${Math.max(0, s.fuelKm).toFixed(0)} km`, 'of diesel left'];
+    else if (s.phase === 'dead' && s.t < 3.6) [big, under] = ['0 km', 'of diesel left'];
+    else if (s.phase === 'lost' && s.hours >= 6 && s.t < 13.2) [big, under] = [s.hours >= 23.99 ? '24' : s.hours >= 12 ? '12' : '6', 'hours adrift'];
+    else if (b && s.phase === 'above' && b.number === 'diesel') [big, under] = [`${(TANK_KM - b.appKm).toFixed(0)} km`, 'of diesel left'];
+    else if (b && s.phase === 'above' && b.number === 'drift' || s.phase === 'dive') [big, under] = [`${this.answer.driftKm.toFixed(1)} km`, `in ${this.answer.hours.toFixed(0)} hours`];
+    const key = `${big}|${under}`;
+    if (key === this.numShown) return;
+    this.numShown = key;
+    this.num.classList.toggle('off', !big);
+    if (!big) return;
+    this.num.children[0].textContent = big;
+    this.num.children[1].textContent = under;
+  }
+
+  /** What in this shot is real, what is the model, what is story. */
+  private kind(s: Status): void {
+    const sky = `<b>Real:</b> NASA satellite picture, ${date(this.meta.sky, DAY)}`;
+    const buoy = `<b>Real:</b> NOAA buoy ${this.meta.id}`;
+    const story = '<b>Story:</b> the two boats and the people';
+    const b = s.beat;
+    const high = s.alt > 9_000;
+    const lines = s.phase === 'above'
+      ? s.t < 0.5 ? [story] : b!.marker > 0 ? [buoy, sky] : b!.app !== 'waiting' ? ["<b>Model:</b> the search boat's route", sky] : ['<b>Model:</b> 100,000 runs on ocean current data', sky]
+      : s.phase === 'dive' ? (high ? [buoy, sky] : [buoy]) : s.phase === 'end' ? [`${buoy}, its place and drift`]
+        : (s.phase === 'rise' || s.phase === 'run' || s.phase === 'plan') && high ? ["<b>Model:</b> the search boat's route", sky] : [story];
+    const text = lines.join('\n');
+    if (text === this.tagShown) return;
+    this.tagShown = text;
+    this.tag.innerHTML = text;
   }
 
   private buttons(s: Status): void {
-    const want = s.phase === 'opening' && s.t > 9.6 ? 'search'
-      : s.phase === 'plan' && s.plannedKm < 0.5 ? 'square'
-        : s.phase === 'end' && s.t > 0.4 ? 'end' : '';
+    const want = s.phase === 'opening' && s.t > SHOTS[2] + 1.2 ? 'search' : s.phase === 'end' && s.t > 4.6 ? 'end' : '';
     if (want === this.actsShown) return;
     this.actsShown = want;
     clearTimeout(this.actSwap);
     // Buttons leave the way the words do: they fade, and only then are taken away.
     this.acts.classList.add('off');
     this.acts.inert = true;
-    this.actSwap = window.setTimeout(() => this.setButtons(want), this.acts.childElementCount ? 380 : 0);
+    this.actSwap = window.setTimeout(() => this.setButtons(want), this.acts.childElementCount ? 300 : 0);
   }
 
   private setButtons(want: string): void {
@@ -91,9 +136,8 @@ export class Page {
       e.addEventListener('click', f);
       return e;
     };
-    const set = want === 'search' ? [b('Search', () => this.story.search(), true)]
-      : want === 'square' ? [b('Search around the last seen point', () => this.story.searchLastSeen())]
-        : want === 'end' ? [b('Search again', () => this.story.again(), true), b('What is real here', () => $<HTMLDialogElement>('notes').showModal())] : [];
+    const set = want === 'search' ? [b('Where it was last seen', () => this.story.search(), true)]
+      : want === 'end' ? [b('Draw your own search', () => this.story.again(), true), b('What is real here', () => $<HTMLDialogElement>('notes').showModal())] : [];
     this.acts.replaceChildren(...set);
     this.acts.inert = false;
     // An empty row stays hidden, so the next buttons can fade in.
@@ -101,14 +145,13 @@ export class Page {
   }
 
   private place(s: Status): void {
-    const { answer: a, story } = this;
-    const after = s.phase === 'climb' || s.phase === 'end';
+    const b = s.beat;
     // side 1 puts the words right of the point, -1 left of it. Near the edge of the page they slide across, never jump.
-    const put = (id: string, text: string, at: Pt, on: boolean, cls = '', dx = 16, dy = -9, side: 1 | -1 = 1): void => {
+    const put = (id: string, text: string, at: Pt, on: boolean, dx = 16, dy = -9, side: 1 | -1 = 1): void => {
       let l = this.labels.get(id);
       if (!l) {
         const e = document.createElement('div');
-        e.className = `label ${cls}`;
+        e.className = 'label';
         e.style.opacity = '0';
         $('labels').append(e);
         this.labels.set(id, l = { e, side, on: false });
@@ -126,18 +169,7 @@ export class Page {
       const x = p.x + l.side * dx - w * (0.5 - 0.5 * l.side);
       e.style.transform = `translate(${x.toFixed(1)}px, ${(p.y + dy).toFixed(1)}px)`;
     };
-    const b = s.beat;
-    const planning = s.phase === 'plan' || (s.phase === 'run' && s.alt > 60);
-    put('seen', 'Last seen', [0, 0], (planning && s.fuelKm > TANK_KM - 0.5) || (after && s.alt > 2500 && b!.app === 'waiting'), '', 10, after ? -34 : -9);
-    const rising = s.phase === 'rise' || s.phase === 'climb';
-    put('boat', 'Your boat', [story.boatAt.x, story.boatAt.y], rising && s.alt > 9 && s.alt < 7000, '', 22 + 500 / Math.max(s.alt, 9));
-    put('fuel', `${s.fuelKm.toFixed(0)} km of diesel`, [story.boatAt.x, story.boatAt.y], planning && s.fuelKm < TANK_KM - 0.5, 'big', 20);
-    const h = Math.round(b?.one ?? 0);
-    const lead = story.leadAt(b?.one ?? 0);
-    put('hour', `${h} ${h === 1 ? 'hour' : 'hours'}, ${Math.hypot(...lead).toFixed(0)} km`, lead, !!b && b.one > 0.5 && b.line === 0, 'big', 24, -14);
-    put('buoy', 'Where it really was', a.truth, !!b && b.marker > 0.6, 'lost big', Math.min(62, 0.057 * innerHeight), 8, -1);
-    put('app', "The app's search", story.appCorner, !!b && b.appKm > a.legKm + 0.5, '', 26, -40);
-    put('mine', 'Your search', story.mineEdge, !!b && !s.skipped && s.alt > 20_000, '', 12, -9, -1);
+    put('seen', 'Last seen', [0, 0], (s.phase === 'plan' && s.plannedKm < 0.5) || (s.phase === 'above' && s.t > 1.5 && b!.hour < this.answer.hours - 0.1), 16, 14);
   }
 
   private scale(): void {
@@ -152,43 +184,35 @@ export class Page {
     if (this.bar.textContent !== text) this.bar.firstElementChild!.textContent = text;
   }
 
-  /** The number beside the can while the app's boat spends its diesel. */
-  private diesel(s: Status): void {
-    const on = !!s.beat && !!this.world.inset;
-    this.tank.classList.toggle('off', !on);
-    if (!on) return;
-    const p = canPlace(innerWidth / innerHeight);
-    this.tank.style.left = `${((p.x + p.w) * 100 + 0.6).toFixed(2)}%`;
-    this.tank.style.bottom = `${((p.y + p.h * 0.36) * 100).toFixed(2)}%`;
-    const text = `${(TANK_KM - s.beat!.appKm).toFixed(0)} km of diesel`;
-    if (this.tank.textContent !== text) this.tank.textContent = text;
-  }
-
   private notes(): void {
     const { answer: a, meta: m } = this;
-    const day = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const at = (iso: string): string => date(iso, { ...DAY, hour: '2-digit', minute: '2-digit' });
     const d = $<HTMLDialogElement>('notes');
     d.innerHTML = `
       <h1 id="notes-title" tabindex="-1" autofocus>What is real here</h1>
-      <p>The missing boat is a stand-in for a real NOAA drifting buoy, number ${m.id}, in the ${m.basin}. We hid where it went, predicted it, spent the same fuel two ways, and then looked.</p>
+      <p>The missing boat is a story. Its drift is not: it is the drift of a real NOAA buoy, number ${m.id}, in the ${m.basin}. We hid where it went, predicted it, spent the same fuel two ways, and then looked.</p>
+      <h2>Real</h2>
       <ul>
-        <li>Start and end: ${day(m.start)} to ${day(m.end)} UTC. The orange line joins ${a.fixes.length} position fixes published by NOAA.</li>
-        <li>The mist is 100,000 runs of the drift model, computed in your browser from the ocean current data, with random errors sized on 55 other buoys. Each short trail is the path that run took. The pale line is the smallest area that holds half of them.</li>
-        <li>Every search has ${TANK_KM} km of fuel, starting at the last seen point, and sees 2 km to each side. The app pays for its travel from the same tank.</li>
-        <li>The app reaches its closest point after ${a.app.atKm.toFixed(0)} km and passes ${km(a.app.closestKm)} from the buoy. A search around the last seen point never gets closer than ${km(a.aroundLastSeen.closestKm)}.</li>
-        <li>The waves are ${m.sea.wave_height} m high because the wave model says they were that evening. The Sun, Moon, Venus and stars are where they stood in that sky.</li>
+        <li>The buoy's start and end: ${at(m.start)} to ${at(m.end)} UTC, ${m.fixes} positions published by NOAA.</li>
+        <li>The clouds from above: a NASA satellite picture of this sea from ${date(m.sky, DAY)}. It was taken in daytime, not at the exact hour. We added height, shadows, fine detail and our own light, and thinned the clouds over the drift so that you can see the water.</li>
+        <li>The Sun, Moon, Venus and stars stand where they stood over that place.</li>
+        <li>The waves are ${m.sea.wave_height} m high because the wave model says they were that evening.</li>
       </ul>
-      <h2>What is not</h2>
+      <h2>Model</h2>
       <ul>
-        <li>The clouds are invented. So is the boat you sit in.</li>
-        <li>We moved the scene to sunset. The buoy's 24 hours ended in the early afternoon there, and the light in the search runs faster than a real boat would.</li>
-        <li>The wind was light that evening, ${m.sea.wind_speed_ms.toFixed(1)} m/s, and would raise very few whitecaps. We drew more, and added short waves without changing the total height.</li>
-        <li>A line you draw by hand has its corners rounded a little. The rounded line is the one that is judged.</li>
+        <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data, with random errors sized on 55 other buoys. It is brighter where more runs end. The line is the smallest area that holds half of them.</li>
+        <li>Both searches are calculated. Nobody sailed them. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank.</li>
+        <li>The app comes within 2 km after ${a.app.reachKm?.toFixed(0) ?? 'no'} km. A search around the last seen point never gets closer than ${km(a.aroundLastSeen.closestKm)}.</li>
         <li>The test assumes the target holds still while you search. A real one would not.</li>
-        <li>This buoy was chosen to tell the story. The model does not always do this well.</li>
       </ul>
-      <p>This is a student project. It has never been tested on a real missing boat.</p>
-      <p>Data: NOAA OSMC drifting buoys. Currents, waves and wind: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), currents from the MeteoFrance SMOC model. Stars: Yale Bright Star Catalogue.</p>
+      <h2>Story</h2>
+      <ul>
+        <li>Both boats, the lamp and the people. The buoy you see at the end is drawn from the general shape of such buoys.</li>
+        <li>The hours. The buoy's day ran from midnight to midnight UTC. We play it from one evening to the next, so that you see a night pass.</li>
+        <li>The skies at sea level are photographs of other places, turned so that the Sun stands at its real bearing. The wind was light that evening, ${m.sea.wind_speed_ms.toFixed(1)} m/s. We drew more whitecaps than that, without changing the height of the waves.</li>
+      </ul>
+      <p>This buoy was chosen to tell the story. The model does not always do this well. This is a student project and has never been tested on a real missing boat.</p>
+      <p>Data: NOAA OSMC drifting buoys. Currents, waves and wind: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), currents from the MeteoFrance SMOC model. Stars: Yale Bright Star Catalogue. Skies: <a href="https://polyhaven.com/" rel="noopener">Poly Haven</a> (CC0). We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
       <button type="button">Close</button>`;
     d.querySelector('button')!.addEventListener('click', () => d.close());
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });

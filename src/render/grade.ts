@@ -33,7 +33,7 @@ export class Grade {
 
   constructor() {
     this.final = new Pass(/* glsl */ `
-      uniform sampler2D uScene, uGlow; uniform float uExposure, uGlowMix, uTime, uFade, uSat, uVignette; uniform vec2 uOut; uniform vec3 uBalance;
+      uniform sampler2D uScene, uGlow; uniform float uExposure, uGlowMix, uTime, uFade, uSat, uVignette; uniform vec2 uOut; uniform vec3 uBalance; uniform vec4 uFlare;
       in vec2 vUv; layout(location = 0) out vec4 o;
       vec3 curve(vec3 x) {
         vec3 x2 = x * x, x4 = x2 * x2;
@@ -66,14 +66,23 @@ export class Grade {
         c.r -= 0.62 * mag; c.b -= 0.30 * mag; c.g += 0.10 * mag;
         vec2 q = vUv - 0.5;
         c *= 1.0 - uVignette * smoothstep(0.18, 0.75, dot(q, q) * 1.6);
+        // The missing boat's lamp when it fills the picture: a soft disc of its light. Place, radius (share of the height), strength.
+        float flare = 0.0;
+        if (uFlare.w > 0.0) {
+          vec2 f = (vUv - uFlare.xy) * vec2(uOut.x / uOut.y, 1.0);
+          float r = length(f) / uFlare.z;
+          flare = uFlare.w * (0.75 * exp(-r * r * 2.0) + 0.38 * exp(-r * 1.9));
+        }
         c = agx(c);
         c = mix(12.92 * c, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        // Laid on after the film curve, so that both sides of the cut show the very same light.
+        c = mix(c, mix(vec3(1.0, 0.60, 0.20), vec3(1.0, 0.83, 0.50), smoothstep(0.5, 3.0, flare)), 1.0 - exp(-1.15 * flare));
         vec2 px = floor(vUv * uOut);
         float n = hash(px + fract(uTime) * 517.0) + hash(px + 71.7 + fract(uTime * 1.3) * 311.0) - 1.0;
         float l = dot(c, vec3(0.299, 0.587, 0.114));
         c += n * (0.012 + 0.022 * l * (1.0 - l));
         o = vec4(c * uFade, 1.0);
-      }`, { uScene: uni(null), uGlow: uni(null), uExposure: uni(1), uGlowMix: uni(0.05), uTime: uni(0), uFade: uni(1), uSat: uni(1.22), uVignette: uni(0.42), uBalance: uni(new THREE.Vector3(1, 1, 1)), uOut: uni(new THREE.Vector2(1, 1)) });
+      }`, { uScene: uni(null), uGlow: uni(null), uExposure: uni(1), uGlowMix: uni(0.05), uTime: uni(0), uFade: uni(1), uSat: uni(1.22), uVignette: uni(0.42), uBalance: uni(new THREE.Vector3(1, 1, 1)), uFlare: uni(new THREE.Vector4(0.5, 0.5, 1, 0)), uOut: uni(new THREE.Vector2(1, 1)) });
   }
 
   resize(w: number, h: number, outW: number, outH: number): void {

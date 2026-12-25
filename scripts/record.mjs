@@ -13,13 +13,10 @@ const fps = +fpsArg;
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=gl-egl', '--ozone-platform=headless', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage({ viewport: { width, height } });
 p.on('pageerror', (e) => console.log('ERROR', e.message));
-// The visitor: waits, searches, draws a loose spiral round the last seen point, watches.
+// The visitor: reads, presses the one button there is, and watches.
 const visitor = () => {
-  const route = Array.from({ length: 1400 }, (_, k) => { const a = k / 60; const r = 0.6 + a * 1.02 + 0.35 * Math.sin(a * 2.3); return [-r * Math.cos(a) * 1.08, r * Math.sin(a) + 0.5 * Math.sin(a * 0.7)]; });
-  let k = 0;
   window.visit = (tale) => {
-    if (tale.phase === 'opening' && tale.t > 11.6) document.querySelector('#acts .main')?.click();
-    if (tale.phase === 'plan' && tale.t > 1.8) for (const n = Math.min(route.length, (tale.t - 1.8) * 170); k < n; k++) tale.steer(...route[k]);
+    if (tale.phase === 'opening' && tale.t > 9.3) document.querySelector('#acts .main')?.click();
   };
 };
 await p.addInitScript(visitor);
@@ -46,7 +43,7 @@ if (what === 'sound') {
     const tick = () => {
       if (tale.phase !== seen) { seen = tale.phase; marks.push([seen, (performance.now() - t0) / 1000 + lag]); }
       window.visit(tale);
-      if (tale.phase === 'end' && tale.t > 6) return rec.stop();
+      if (tale.phase === 'end' && tale.t > 10) return rec.stop();
       requestAnimationFrame(tick);
     };
     tick();
@@ -86,11 +83,11 @@ if (what === 'sound') {
   const [a, z] = [Math.round(+from * fps), Math.round(+to * fps)];
   let seen = '';
   // Everything before the range runs unseen, except the last four seconds: clouds and foam remember earlier frames.
-  await p.evaluate(([n, ms]) => { for (let i = 0; i < n; i++) window.advance(ms, i > n - 4000 / ms || window.lastSeen.tale.phase === 'opening' && window.lastSeen.tale.t > 9); }, [a, 1000 / fps]);
+  await p.evaluate(([n, ms]) => { for (let i = 0; i < n; i++) window.advance(ms, i > n - 4000 / ms || window.lastSeen.tale.phase === 'opening' && window.lastSeen.tale.t > 6); }, [a, 1000 / fps]);
   for (let i = a; i < z; i++) {
     const s = await p.evaluate((ms) => window.advance(ms, true), 1000 / fps);
     if (s.split(' ')[0] !== seen) { seen = s.split(' ')[0]; console.log(`${(i / fps).toFixed(2)} s: ${s}`); }
-    if (s.startsWith('end') && +s.split(' ')[1] > 6) break;
+    if (s.startsWith('end') && +s.split(' ')[1] > 10) break;
     await p.screenshot({ path: `${out}/${String(i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 94 });
   }
 }

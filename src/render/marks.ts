@@ -1,11 +1,12 @@
-// Everything drawn on the water that comes from the model or from NOAA: the 100,000 particles,
+// Everything drawn on the water that comes from the model or from NOAA: the glow of 100,000 runs,
 // the tracks, and the searched strips. Input is always chart km east / north of the last seen point.
 import * as THREE from 'three';
 import type { Cloud } from '../gpu/cloudSim.ts';
+import type { CloudStats } from '../model/cloud.ts';
 import type { Pt } from '../model/track.ts';
 import { SIGHT_KM } from '../model/track.ts';
 import { REACH } from './limits.ts';
-import { target, uni, type Uniforms } from './pass.ts';
+import { Pass, target, uni, type Uniforms } from './pass.ts';
 import { SPHERE_GLSL } from './sea.ts';
 
 const PLACE = /* glsl */ `${SPHERE_GLSL}
@@ -28,89 +29,71 @@ const RUNS = (c: Cloud): string => /* glsl */ `
   }
   float luck(int id) { return fract(float(id) * 0.61803398875 + 0.5); }`;
 
-const TRAIL_STEPS = 4;
+const GRID = 256;
+/** Width of the blur, grid cells. Wide enough to hide single runs, narrow enough to add under 1% to the spread. */
+const BLUR = 3.2;
 
 /**
- * 100,000 runs of the drift model, lying on the water. They are first counted into a map of how many pass
- * through each pixel; that count then sets the brightness along a curve with a ceiling, so a crowd gets
- * smoother and never whiter. Each run drags its own last hours behind it.
+ * The 100,000 runs as one body of light. They are counted on a grid laid over the sea, the count is smoothed, and the
+ * sea shader draws it as light in the water. Its shape comes from the runs and from nothing else.
  */
-export class Particles {
-  /** The finished layer, drawn over the sea with the other marks. */
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  readonly u: Uniforms;
-  readonly look: Uniforms;
-  private readonly rt = target(4, 4, { format: THREE.RedFormat });
+export class Glow {
+  /** Runs per square km, as a share of the most crowded place (about 1 there). */
+  readonly rt = target(GRID, GRID, { format: THREE.RedFormat });
+  /** What the grid covers: its middle (km east, north) and half its width (km). */
+  readonly at = { x: 0, y: 0, half: 10 };
+  private readonly work = target(GRID, GRID, { format: THREE.RedFormat });
+  private readonly u: Uniforms;
   private readonly scene = new THREE.Scene();
+  private readonly cam = new THREE.Camera();
+  private readonly blur: Pass;
+  private key = '';
 
-  constructor(cloud: Cloud, origin: THREE.IUniform<THREE.Vector2>, clouds: THREE.IUniform) {
-    this.u = {
-      uPos: uni(cloud.texture), uOrigin: origin, uLift: uni(1),
-      /** Hour shown, length of the trail in hours, share of the runs that have appeared, dot size in pixels. */
-      uStep: uni(0), uTail: uni(2), uShow: uni(1), uSize: uni(2), uDot: uni(1), uTrail: uni(0.1),
-    };
-    this.look = { uDense: uni(this.rt.texture), uCloud: clouds, uGain: uni(1), uDim: uni(1) };
-    const common = { glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
-    const count = (n: number): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(n * 3), 3));
-    const shown = 'uniform float uStep, uShow; float shown(int id) { return smoothstep(0.0, 0.12, uShow * 1.12 - luck(id)); }';
-    const dots = new THREE.Points(count(cloud.count), new THREE.ShaderMaterial({
-      ...common,
-      vertexShader: /* glsl */ `${RUNS(cloud)}
-        uniform float uSize; ${shown} out float vK;
-        void main() {
-          float r = luck(gl_VertexID * 7 + 3);
-          vK = shown(gl_VertexID) * (0.4 + 1.2 * r * r);
-          gl_Position = vK <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(at(pos(gl_VertexID, uStep)), 1.0);
-          gl_PointSize = uSize * (0.8 + 0.4 * r);
-        }`,
-      fragmentShader: /* glsl */ `precision highp float; uniform float uDot; in float vK; layout(location = 0) out vec4 o;
-        void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; o = vec4(uDot * vK * exp(-2.4 * dot(q, q)), 0.0, 0.0, 1.0); }`,
+  /** `stats[h]`: middle and spread of the runs after h hours, used only to place the grid and to scale the picture. */
+  constructor(private readonly cloud: Cloud, private readonly stats: readonly CloudStats[]) {
+    this.u = { uPos: uni(cloud.texture), uOrigin: uni(new THREE.Vector2()), uLift: uni(0), uStep: uni(0), uGrid: uni(new THREE.Vector3()), uOne: uni(1) };
+    const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 3), 3)), new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      vertexShader: `${RUNS(cloud)} uniform float uStep; uniform vec3 uGrid; void main() { gl_Position = vec4((pos(gl_VertexID, uStep) - uGrid.xy) / uGrid.z, 0.0, 1.0); gl_PointSize = 1.0; }`,
+      fragmentShader: 'precision highp float; uniform float uOne; layout(location = 0) out vec4 o; void main() { o = vec4(uOne, 0.0, 0.0, 1.0); }',
     }));
-    const trails = new THREE.LineSegments(count(cloud.count * TRAIL_STEPS * 2), new THREE.ShaderMaterial({
-      ...common,
-      vertexShader: /* glsl */ `${RUNS(cloud)}
-        uniform float uTail; ${shown} out float vA;
-        void main() {
-          int id = gl_VertexID / ${TRAIL_STEPS * 2}, j = (gl_VertexID % ${TRAIL_STEPS * 2} + 1) / 2;
-          float back = float(j) / ${TRAIL_STEPS.toFixed(1)}, r = luck(id * 7 + 3);
-          // All runs have a trail: short and faint for most, longer for a few, so the eye can follow single paths.
-          float far = r * r * r * r;
-          vA = shown(id) * (1.0 - back) * (1.0 - back) * (0.25 + 1.5 * far * far);
-          gl_Position = shown(id) <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(at(pos(id, max(0.0, uStep - back * uTail * (0.22 + 0.78 * far)))), 1.0);
-        }`,
-      fragmentShader: 'precision highp float; uniform float uTrail; in float vA; layout(location = 0) out vec4 o; void main() { o = vec4(uTrail * vA, 0.0, 0.0, 1.0); }',
-    }));
-    for (const m of [trails, dots]) {
-      m.frustumCulled = false;
-      this.scene.add(m);
-    }
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: this.look, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: /* glsl */ `
-        precision highp float; uniform sampler2D uDense, uCloud; uniform float uGain, uDim; in vec2 vUv; layout(location = 0) out vec4 o;
-        void main() {
-          vec2 t = 0.75 / vec2(textureSize(uDense, 0));
-          float d = 0.25 * (texture(uDense, vUv + t).r + texture(uDense, vUv - t).r + texture(uDense, vUv + vec2(t.x, -t.y)).r + texture(uDense, vUv + vec2(-t.x, t.y)).r);
-          float v = 1.0 - exp(-d);
-          // Cloud above the water hides what lies under it.
-          float clear_ = smoothstep(0.15, 0.95, texture(uCloud, vUv).a);
-          o = vec4(mix(vec3(0.20, 0.54, 0.50), vec3(0.34, 0.66, 0.58), v) * v * uGain * uDim * clear_, 1.0);
-        }`,
-    }));
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 10;
-    this.mesh.visible = false;
+    dots.frustumCulled = false;
+    this.scene.add(dots);
+    this.blur = new Pass(/* glsl */ `uniform sampler2D uSrc; uniform vec2 uDir; in vec2 vUv; layout(location = 0) out vec4 o;
+      void main() { float s = 0.0, w = 0.0; for (int i = -9; i <= 9; i++) { float k = exp(-0.5 * float(i * i) / ${(BLUR * BLUR).toFixed(3)}); s += k * texture(uSrc, vUv + uDir * float(i) / ${GRID.toFixed(1)}).r; w += k; } o = vec4(s / w, 0.0, 0.0, 1.0); }`, { uSrc: uni(null), uDir: uni(new THREE.Vector2()) });
   }
 
-  /** Counts the runs into the map. Call once the camera stands where it will be drawn from. */
-  update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, w: number, h: number): void {
-    if (!this.mesh.visible) return;
-    this.rt.setSize(w, h);
+  spread(step: number): CloudStats {
+    const k = Math.min(this.stats.length - 2, Math.max(0, Math.floor(step)));
+    const f = Math.min(1, Math.max(0, step - k));
+    const mix = (a: readonly number[], b: readonly number[]): [number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    return { mean: mix(this.stats[k].mean, this.stats[k + 1].mean), std: mix(this.stats[k].std, this.stats[k + 1].std) };
+  }
+
+  /** Counts the runs as they stand after `step` model hours. */
+  update(renderer: THREE.WebGLRenderer, step: number): void {
+    const key = step.toFixed(3);
+    if (key === this.key) return;
+    this.key = key;
+    const { mean, std } = this.spread(step);
+    this.at.x = mean[0];
+    this.at.y = mean[1];
+    const half = this.at.half = Math.max(1.5, 5.2 * Math.max(...std));
+    this.u.uStep.value = step;
+    this.u.uGrid.value.set(mean[0], mean[1], half);
+    // A round crowd of this size and spread would have this many runs in its fullest cell. Scaled so that this reads 1.
+    const cell = (2 * half) / GRID;
+    const s2 = Math.max(std[0] * std[1], 0.05) + (BLUR * cell) ** 2;
+    this.u.uOne.value = (2 * Math.PI * s2) / (this.cloud.count * cell * cell);
     renderer.setRenderTarget(this.rt);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, false, false);
-    renderer.render(this.scene, camera);
+    renderer.render(this.scene, this.cam);
+    for (const [from, to, x, y] of [[this.rt, this.work, 1, 0], [this.work, this.rt, 0, 1]] as const) {
+      this.blur.u.uSrc.value = from.texture;
+      this.blur.u.uDir.value.set(x, y);
+      this.blur.render(renderer, to);
+    }
   }
 }
 
@@ -282,13 +265,13 @@ export class Track {
 export class Strips {
   static readonly SIZE_KM = 220;
   readonly rt = target(1536, 1536, { type: THREE.UnsignedByteType });
-  readonly centre: Pt = [20, 12];
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly meshes: THREE.Mesh[] = [];
   private key = '';
 
-  constructor(private readonly tracks: readonly [Track, Track]) {
+  /** `centre`: km east and north. The map reaches 110 km from it to each side. */
+  constructor(private readonly tracks: readonly [Track, Track], readonly centre: Pt) {
     tracks.forEach((t, i) => {
       const m = new THREE.Mesh(t.mesh.geometry, new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
