@@ -12,9 +12,12 @@ float skin(vec3 b) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1.0;
   return texture(uHull, vec2(uv.x, max(uv.y, 0.0))).r * ${f(h.max)} - abs(b.x);
 }
+// Height of the top plank along the boat (tools/make_boat.py, sheer).
+float rail(float z) { float t = clamp((z + 3.3) / 6.9, 0.0, 1.0); return 0.60 + 0.60 * pow(max(0.0, (t - 0.32) / 0.68), 2.1) + 0.13 * pow(max(0.0, (0.32 - t) / 0.32), 2.0); }
 // Cut inside the wood, not at its face, and only as wide as the boat is at that height: a stern lifted clear of the
 // water must show water under it, not a hole.
-bool insideHull(vec3 b) { return abs(b.x) < 1.3 && b.y > ${f(h.ylo)} && skin(b) > -0.03; }
+// Ahead of the stem there is no wood at that height, and so no hole.
+bool insideHull(vec3 b) { float k = skin(b); return abs(b.x) < 1.3 && b.y > ${f(h.ylo)} && k > -0.03 && k + abs(b.x) > 0.02; }
 // Foam round the hull and behind it.
 float wake(vec3 b, float speed, float slap) {
   if (abs(b.x) > 45.0 || b.z > 7.0 || b.z < -170.0) return 0.0;

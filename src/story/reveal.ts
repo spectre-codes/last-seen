@@ -1,26 +1,31 @@
-// The answer seen from above, told in steps. Seconds count from the match cut: the lamp becomes a light, the light
-// drifts for 24 hours, what we cannot know grows round it as a glow, the app searches, and the real position shows.
+// The answer seen from above, told in steps. Seconds count from the match cut: the lamp stays while the sea changes
+// round it, it drifts for 24 hours, what we cannot know grows as a glow, the app searches, and the real position shows.
 import type { Answer } from './answer.ts';
-import { clamp, curve, ease, ramp } from './curves.ts';
+import { clamp, curve, ease, lerp, ramp, smooth } from './curves.ts';
+
+/** How long the match cut takes, seconds. */
+export const DISSOLVE_S = 1.9;
 
 export interface Beat {
   /** Model hour the light and the glow have reached. */
   hour: number;
-  /** 0..1: the lamp drawing in to a point, the glow showing, the line round half being drawn. */
-  open: number; glow: number; line: number;
-  /** 0..1: brightness of the drifting light. It fades as the glow takes its place. */
-  light: number;
+  /** 0..1: how far the picture has changed from the boat to the sea far below. */
+  open: number;
+  /** 0..1: the glow showing, and how bright the drifting light is. It goes out as the glow takes its place. */
+  glow: number; light: number;
   /** Km the app's boat has run, and whether it is running, stopped by finding, or out of diesel. */
   appKm: number; app: 'waiting' | 'running' | 'found' | 'dry';
-  /** 0..1: the real position, and everything else stepping back for it. */
-  marker: number; dim: number;
+  /** 0..1: the real position showing. */
+  marker: number;
+  /** 0..1: the coming day, cold. It starts with the app's search. */
+  dawn: number;
   caption: string;
   /** Which large number is up. */
   number: 'none' | 'diesel' | 'drift';
 }
 
 export class Reveal {
-  readonly at: Record<'drift' | 'grown' | 'line' | 'ask' | 'say' | 'app' | 'square' | 'stop' | 'marker' | 'dive', number>;
+  readonly at: Record<'drift' | 'grown' | 'glow' | 'ask' | 'app' | 'square' | 'stop' | 'marker' | 'dive', number>;
   /** Where the app's boat ends: at the find, or when the tank is empty. */
   readonly stopKm: number;
   readonly found: boolean;
@@ -31,20 +36,19 @@ export class Reveal {
   constructor(a: Answer, readonly tankKm: number) {
     this.found = a.app.reachKm !== null;
     this.stopKm = a.app.reachKm ?? tankKm;
-    const drift = 0.7;
-    const grown = drift + 5.0;
-    const line = grown + 3.3;
-    const ask = line + 2.3;
-    const say = ask + 1.9;
-    const app = say + 0.5;
+    const drift = DISSOLVE_S + 0.2;
+    const grown = drift + 4.7;
+    const glow = grown + 1.7;
+    const ask = glow + 2.7;
+    const app = ask + 2.2;
     const leg = Math.min(a.legKm, this.stopKm);
-    const square = app + clamp(leg / 19, 1.6, 5);
-    const stop = square + (this.stopKm - leg) / 4.2;
-    const marker = stop + (this.found ? 1.0 : 1.9);
-    this.at = { drift, grown, line, ask, say, app, square, stop, marker, dive: marker + 1.7 };
-    this.km = curve([[app, 0], [app + 0.7, leg * 0.08], [square, leg], ...(this.stopKm > leg + 0.5 ? [[stop, this.stopKm] as const] : [])]);
-    this.clock = curve([[drift, 0], [drift + 0.8, a.hours * 0.09], [grown - 0.9, a.hours * 0.93], [grown, a.hours]]);
-    this.hoursLine = `${Math.round(a.hours)} hours. ${a.legKm.toFixed(0)} km.`;
+    const square = app + clamp(leg / 8.8, 2.4, 7.6);
+    const stop = square + (this.stopKm - leg) / 8;
+    const marker = stop + (this.found ? 1.2 : 2.0);
+    this.at = { drift, grown, glow, ask, app, square, stop, marker, dive: marker + 1.9 };
+    this.km = curve([[app, 0], [app + 0.9, leg * 0.07], [square, leg], ...(this.stopKm > leg + 0.5 ? [[stop, this.stopKm] as const] : [])]);
+    this.clock = curve([[drift, 0], [drift + 0.9, a.hours * 0.09], [grown - 0.9, a.hours * 0.93], [grown, a.hours]]);
+    this.hoursLine = `${Math.round(a.hours)} hours. The model says ${a.legKm.toFixed(0)} km.`;
   }
 
   beat(t: number): Beat {
@@ -52,22 +56,22 @@ export class Reveal {
     const app = t < at.app ? 'waiting' : t < at.stop ? 'running' : this.found ? 'found' : 'dry';
     return {
       hour: t <= at.drift ? 0 : this.clock(Math.min(t, at.grown)),
-      open: ease(ramp(0, 0.85, t)), glow: ease(ramp(at.drift + 0.9, at.drift + 3.4, t)), line: ease(ramp(at.line - 0.1, at.line + 1.3, t)),
-      light: 1 - ease(ramp(at.grown + 0.5, at.grown + 2.2, t)),
+      open: smooth(0, DISSOLVE_S, t),
+      glow: ease(ramp(at.drift + 1.0, at.drift + 3.6, t)), light: 1 - ease(ramp(at.grown - 1.2, at.grown + 0.9, t)),
       appKm: t < at.app ? 0 : Math.min(this.stopKm, this.km(t)), app,
-      marker: ramp(at.marker, at.marker + 0.35, t), dim: ease(ramp(at.marker - 0.05, at.marker + 0.35, t)) * (1 - ease(ramp(at.marker + 1.3, at.dive + 0.6, t))),
+      marker: ramp(at.marker, at.marker + 0.5, t),
+      dawn: lerp(0.04, 0.62, smooth(at.app, at.marker + 0.4, t)),
       caption: this.caption(t),
-      number: t >= at.marker ? 'drift' : t >= at.app - 0.3 ? 'diesel' : 'none',
+      number: t >= at.marker || t < at.app - 0.3 ? 'none' : 'diesel',
     };
   }
 
   private caption(t: number): string {
     const { at } = this;
-    if (t < at.grown - 1.0) return '';
-    if (t < at.grown + 1.0) return this.hoursLine;
-    if (t < at.line) return 'It could be anywhere in this glow.';
-    if (t < at.ask) return 'Half the runs end inside this line.';
-    if (t < at.say) return 'Where would you look now?';
+    if (t < at.grown - 0.9) return '';
+    if (t < at.glow) return this.hoursLine;
+    if (t < at.ask) return 'It could be anywhere in this glow.';
+    if (t < at.app - 0.1) return 'Where would you look now?';
     if (t < at.stop - 0.1) return 'The app searches. Same boat. Same diesel.';
     if (t < at.marker) return this.found ? 'Found.' : 'The tank is empty.';
     return this.found ? 'It was here.' : 'We did not find it. It was here.';

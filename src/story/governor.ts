@@ -1,26 +1,42 @@
-// Keeps the picture smooth: lowers resolution first, then detail, and carefully tries to climb back.
+// Keeps the picture smooth. One ladder, from the full picture down to the lightest: first coarser clouds, then fewer
+// steps through them, then fewer pixels, then a simpler sea. The glow and the lamp are never touched.
 import { QUALITY, type World } from '../render/world.ts';
 
 type Tier = keyof typeof QUALITY;
-const ORDER: Tier[] = ['low', 'mid', 'high'];
+interface Rung { tier: Tier; scale: number; clouds: number; steps: number }
+
+const rung = (tier: Tier, scale: number, clouds: number, steps: number): Rung => ({ tier, scale, clouds, steps });
+export const LADDER: readonly Rung[] = [
+  rung('high', 1, 0.6, 150), rung('high', 1, 0.45, 150), rung('high', 1, 0.35, 100), rung('high', 0.88, 0.35, 90), rung('high', 0.77, 0.35, 90),
+  rung('mid', 0.86, 0.35, 80), rung('mid', 0.74, 0.32, 70), rung('low', 0.74, 0.32, 60), rung('low', 0.60, 0.30, 50), rung('low', 0.48, 0.30, 45),
+];
 
 export class Governor {
-  tier: Tier;
-  scale = 1;
+  /** Which rung of the ladder we stand on. 0 is the full picture. */
+  at: number;
   readonly frames: number[] = [];
+  private readonly least: number;
+  private readonly fixed: boolean;
   private sum = 0;
   private n = 0;
   private calm = 0;
   private tries = 0;
 
+  /** `tier`: the page asked for one fixed tier (?quality=low). Then only the resolution still adapts below it. */
   constructor(private readonly world: World, tier: Tier | null) {
-    this.tier = tier ?? 'high';
-    this.locked = tier !== null;
-    world.setQuality(QUALITY[this.tier]);
+    this.fixed = tier !== null;
+    this.at = this.least = tier === null ? 0 : LADDER.findIndex((l) => l.tier === tier);
+    this.go(this.at);
   }
 
-  /** True when the page asked for one fixed tier (?quality=low). Resolution still adapts. */
-  readonly locked: boolean;
+  get tier(): Tier { return LADDER[this.at].tier; }
+
+  /** Milliseconds for one trial frame that draws near and far together. A weak graphics card starts on a lower rung. */
+  start(ms: number): void {
+    if (this.fixed) return;
+    const jump = ms > 220 ? 8 : ms > 120 ? 5 : ms > 70 ? 2 : 0;
+    this.go(Math.max(this.at, jump));
+  }
 
   frame(ms: number): void {
     if (ms > 250) return; // the tab was hidden
@@ -32,21 +48,17 @@ export class Governor {
     this.sum = this.n = 0;
     if (mean > 18.6) {
       this.calm = 0;
-      if (this.scale > 0.72) this.set(this.scale * (mean > 28 ? 0.76 : 0.88));
-      else if (this.tier !== 'low' && !this.locked) {
-        this.tier = ORDER[ORDER.indexOf(this.tier) - 1];
-        this.world.setQuality(QUALITY[this.tier]);
-        this.set(0.95);
-      } else if (this.scale > 0.45) this.set(this.scale * 0.9);
-    } else if (mean < 17.2 && this.scale < 1 && this.tries < 3 && ++this.calm > 7) {
+      this.go(this.at + (mean > 34 ? 3 : mean > 25 ? 2 : 1));
+    } else if (mean < 17.2 && this.at > this.least && this.tries < 3 && ++this.calm > 7) {
       this.calm = 0;
       this.tries++;
-      this.set(Math.min(1, this.scale * 1.08));
+      this.go(this.at - 1);
     }
   }
 
-  private set(s: number): void {
-    this.scale = s;
-    this.world.setScale(s);
+  private go(at: number): void {
+    this.at = Math.min(LADDER.length - 1, at);
+    const { tier, scale, clouds, steps } = LADDER[this.at];
+    this.world.setQuality({ ...QUALITY[tier], scale, clouds, steps });
   }
 }

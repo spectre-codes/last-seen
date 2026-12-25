@@ -4,16 +4,15 @@ import story from './data/story-7810887.json';
 import sats from './data/clouds.json';
 import { readCloudLayer, simulateCloud } from './gpu/cloudSim.ts';
 import { cloudStats, simulateCloudCpu } from './model/cloud.ts';
-import { densestRegion } from './model/region.ts';
 import { TANK_KM } from './model/track.ts';
 import { Boat } from './render/boat.ts';
 import { Buoy } from './render/buoy.ts';
-import { Beacon, FewRuns, Glow, Strips, Track } from './render/marks.ts';
+import { Glow, Strips, Track } from './render/marks.ts';
 import { PhotoSky, SKY_NAMES, type SkyName } from './render/photo.ts';
 import { QUALITY, World } from './render/world.ts';
 import { solve } from './story/answer.ts';
 import { Governor } from './story/governor.ts';
-import { AMBER, Evening } from './story/light.ts';
+import { Daylight } from './story/light.ts';
 import { Page } from './story/page.ts';
 import { Sound } from './story/sound.ts';
 import { Reveal } from './story/reveal.ts';
@@ -23,6 +22,7 @@ const { case: buoy, sea } = story;
 const sat = sats.indian;
 const base = import.meta.env.BASE_URL;
 const q = new URLSearchParams(location.search);
+const COLD = new Vector3(0.62, 0.84, 1.0);
 const canvas = document.querySelector<HTMLCanvasElement>('#sea')!;
 
 const probe = document.createElement('canvas').getContext('webgl2');
@@ -48,27 +48,18 @@ world.addBuoy(float);
 world.setStars(stars);
 
 const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225);
-/** The smallest area holding half of the runs, worked out from their final positions. */
-const region = densestRegion(readCloudLayer(world.renderer, cloud, cloud.steps));
 // Where the runs are and how far apart, hour by hour: 4,000 of them are enough to place the glow's grid.
 const few = simulateCloudCpu(answer.prepared, 4000, 7, cloud.steps);
-const glow = new Glow(cloud, Array.from({ length: cloud.steps + 1 }, (_, k) => cloudStats(few, 4000, k * 8000)));
+const stats = Array.from({ length: cloud.steps + 1 }, (_, k) => cloudStats(few, 4000, k * 8000));
+const glow = new Glow(cloud, stats, (h) => ({ xy: readCloudLayer(world.renderer, cloud, h), stride: 2 }));
 const reveal = new Reveal(answer, TANK_KM);
-const COLD = new Vector3(0.80, 0.94, 1.0);
-const line = (c: Vector3, order?: number): Track => new Track(world.origin, world.res, c, order);
-const light = (c: Vector3): Beacon => new Beacon(world.origin, c);
+const line = (c: Vector3): Track => new Track(world.origin, world.res, c);
 const parts = {
-  world, boat, float, answer, reveal, glow, evening: new Evening(world, sea.time, buoy.lat0, buoy.lon0),
-  judge: line(COLD), planned: line(new Vector3(0.50, 0.62, 0.70), 11), app: line(new Vector3(0.90, 1.0, 1.0), 13),
-  lead: line(new Vector3(0.62, 0.86, 0.90), 12), half: line(new Vector3(0.62, 1.0, 0.94), 12),
-  few: new FewRuns(cloud, 3, world.origin, world.res, new Vector3(0.55, 0.95, 0.90)), strips: null as unknown as Strips,
-  boatLight: light(COLD), lastSeen: light(COLD), appLight: light(new Vector3(0.92, 1.0, 1.0)), lamp: light(AMBER), buoy: light(AMBER),
+  world, boat, float, answer, reveal, glow, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0),
+  judge: line(COLD), planned: line(COLD), app: line(COLD), strips: null as unknown as Strips,
 };
-parts.half.set(region.outline);
-parts.strips = new Strips([parts.judge, parts.app], [answer.predicted[0] / 2, answer.predicted[1] / 2]);
-world.seaU.uChart.value = parts.strips.rt.texture;
-world.seaU.uGlow.value = glow.rt.texture;
-world.marks.add(parts.few.group, ...[parts.judge, parts.planned, parts.app, parts.lead, parts.half, parts.boatLight, parts.lastSeen, parts.lamp, parts.buoy, parts.appLight].map((m) => m.mesh));
+parts.strips = new Strips([parts.judge, parts.app]);
+world.marks.add(parts.planned.mesh);
 
 const tale = new Story(parts);
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,9 +76,9 @@ function resize(): void {
 }
 addEventListener('resize', resize);
 resize();
-parts.evening.set(parts.evening.date(5), { x: 0, y: 0, alt: 2, pitch: 0 });
+parts.daylight.set(parts.daylight.morning(5), { x: 0, y: 0, alt: 2, pitch: 0 });
 glow.update(world.renderer, 12);
-world.warm({ x: 0, y: 0, alt: 2, heading: 284 * (Math.PI / 180), pitch: -0.1, roll: 0, fov: 54 });
+governor.start(world.warm(tale.trial()));
 
 // ---------------------------------------------------------------- drawing the route
 let held: [number, number] | null = null;
@@ -160,5 +151,5 @@ const tick = (now: number): void => {
 // ?step hands the clock to a script, for frame-exact screenshots and recordings.
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
-Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, region, reveal, glow, QUALITY } });
+Object.assign(window, { lastSeen: { tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
 document.documentElement.dataset.ready = 'yes';

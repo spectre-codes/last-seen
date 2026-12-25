@@ -5,7 +5,7 @@ import { gaussian, mulberry32, simulateCloudCpu } from '../../src/model/cloud.ts
 import { contains, densestRegion, polygonArea } from '../../src/model/region.ts';
 import { SIGHT_KM, closestApproach, firstWithin, smoothDrawn, type Pt } from '../../src/model/track.ts';
 import { solve } from '../../src/story/answer.ts';
-import { Reveal, STILL } from '../../src/story/reveal.ts';
+import { DISSOLVE_S, Reveal } from '../../src/story/reveal.ts';
 
 const root = new URL('../../data/', import.meta.url);
 const cases = (JSON.parse(readFileSync(new URL('real_buoy_dataset_2026.json', root), 'utf8')) as { test: BuoyCase[] }).test;
@@ -71,45 +71,53 @@ describe('where the search strip reaches the real position', () => {
 
 describe('how the answer is told', () => {
   const TANK = 120;
-  const tell = (id: string, how: 'clock' | 'passes') => new Reveal(all.find((x) => x.id === id)!.a, how, TANK);
+  const tell = (id: string) => new Reveal(all.find((x) => x.id === id)!.a, TANK);
 
-  it.each(['clock', 'passes'] as const)('%s: the camera is still first, and one light, thirty and all take 16 to 18 seconds', (how) => {
-    const r = tell('5501724', how);
-    expect(r.at.one).toBeGreaterThanOrEqual(STILL);
-    expect(r.at.grown - r.at.one).toBeGreaterThanOrEqual(16);
-    expect(r.at.grown - r.at.one).toBeLessThanOrEqual(18);
-    expect(r.at.few - r.at.one).toBeGreaterThan(3.8);
-    expect(r.at.few - r.at.one).toBeLessThan(5);
-    // Nothing is skipped or run past: every layer ends at hour 24.
-    const b = r.beat(r.at.grown + 0.01);
-    for (const h of [b.one, b.few, b.all]) expect(h).toBeCloseTo(24, 6);
+  it('the lamp stays where it is until the world round it has changed, then drifts for exactly 24 hours', () => {
+    const r = tell('7810887');
+    for (let t = 0; t <= DISSOLVE_S; t += 0.05) expect(r.beat(t)).toMatchObject({ hour: 0, light: 1, glow: 0, marker: 0 });
+    expect(r.beat(DISSOLVE_S).open).toBe(1);
+    expect(r.beat(r.at.grown + 0.01).hour).toBeCloseTo(24, 6);
+    let last = 0;
+    for (let t = 0; t < r.at.app; t += 1 / 30) { const { hour } = r.beat(t); expect(hour).toBeGreaterThanOrEqual(last - 1e-9); last = hour; }
   });
 
-  it('found: stops where the strip reaches the real position, holds a second, then lights the marker', () => {
-    const r = tell('5501724', 'clock');
+  it('says the distance of the model while it counts, and never the real one', () => {
+    for (const id of ['7810887', '5501724', '7810646']) {
+      const { a } = all.find((x) => x.id === id)!;
+      const r = tell(id);
+      expect(r.beat(r.at.grown).caption).toBe(`24 hours. The model says ${a.legKm.toFixed(0)} km.`);
+      const words = new Set<string>();
+      for (let t = 0; t < r.at.dive; t += 0.05) words.add(r.beat(t).caption);
+      for (const w of words) expect(w).not.toContain(a.driftKm.toFixed(1));
+    }
+  });
+
+  it('found: stops where the strip reaches the real position, says so, then shows the place', () => {
+    const r = tell('7810887');
     const { at } = r;
-    expect(at.marker - at.stop).toBeCloseTo(1, 6);
-    expect(r.beat(at.stop + 0.5)).toMatchObject({ app: 'found', marker: 0, caption: '' });
-    expect(r.beat(at.end).appKm).toBeCloseTo(89.2, 1);
-    expect(r.beat(at.marker + 0.6)).toMatchObject({ marker: 1, real: 0, caption: 'Found.' });
-    expect(r.beat(at.app + 1).caption).toBe('Straight out, 76 km.');
-    expect(r.beat(at.square + 1).caption).toBe('Then a widening square.');
+    const { a } = all.find((x) => x.id === '7810887')!;
+    expect(at.marker).toBeGreaterThan(at.stop + 1);
+    expect(r.beat(at.stop + 0.5)).toMatchObject({ app: 'found', marker: 0, caption: 'Found.' });
+    expect(r.beat(at.dive).appKm).toBeCloseTo(a.app.reachKm!, 6);
+    expect(r.beat(at.marker + 0.6)).toMatchObject({ marker: 1, caption: 'It was here.' });
   });
 
   it('not found: the North Atlantic boat spends the whole tank and the page says so', () => {
-    const r = tell('7810646', 'clock');
+    const r = tell('7810646');
     expect(r.found).toBe(false);
     const b = r.beat(r.at.stop + 0.1);
-    expect(b).toMatchObject({ app: 'dry', caption: 'The diesel runs out. Not found.' });
+    expect(b).toMatchObject({ app: 'dry', caption: 'The tank is empty.' });
     expect(b.appKm).toBeCloseTo(TANK, 6);
-    for (let t = 0; t < r.at.end + 5; t += 0.05) expect(r.beat(t).caption).not.toBe('Found.');
+    expect(r.beat(r.at.marker + 0.6).caption).toBe('We did not find it. It was here.');
+    for (let t = 0; t < r.at.dive + 5; t += 0.05) expect(r.beat(t).caption).not.toBe('Found.');
   });
 
   it('the app never moves backwards and never jumps', () => {
     for (const id of ['5501724', '7810887', '7810646']) {
-      const r = tell(id, 'clock');
+      const r = tell(id);
       let last = 0;
-      for (let t = 0; t < r.at.end; t += 1 / 30) {
+      for (let t = 0; t < r.at.dive; t += 1 / 30) {
         const { appKm } = r.beat(t);
         expect(appKm - last).toBeGreaterThanOrEqual(-1e-9);
         expect(appKm - last).toBeLessThan(1);

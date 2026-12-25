@@ -1,22 +1,51 @@
 # Credits
 
-## Data
-- **Drifting buoys**: NOAA OSMC (Observing System Monitoring Center). Positions of 173 test buoys and 55 tuning buoys, and the hourly fixes of buoy 5501724.
-- **Ocean currents, waves and wind**: [Open-Meteo](https://open-meteo.com/), CC BY 4.0. Currents come from the MeteoFrance SMOC model.
-- **Stars**: Yale Bright Star Catalogue, 5th edition (Hoffleit and Warren), from the copy at Harvard-Smithsonian CfA. 5,080 stars.
+Everything here that did not come from this project, with its source and licence.
 
-## What was changed or invented
-- **The light was moved.** The 24 hours of buoy 5501724 ended in the early afternoon local time. The scene plays at that evening's sunset instead, and runs faster than real time. The Sun, Moon, Venus and stars are where they stood in that sky.
-- Venus is drawn dimmer than it was.
-- The clouds are invented, and so is the boat you sit in.
-- The waves are generated, but as high, as long and from the same direction as the wave model gives for that place and evening.
+## Data
+
+| What | Source | Licence or terms |
+|---|---|---|
+| Drifting buoys: positions of 173 test buoys and 55 tuning buoys, and the fixes of the buoys in the stories | [NOAA OSMC](https://osmc.noaa.gov/) through its ERDDAP server | US government data, public domain |
+| Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
+| Cloud positions: VIIRS corrected reflectance, 17 December 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
+| Stars: 5,080 stars of the Yale Bright Star Catalogue, 5th edition, Hoffleit and Warren | [Harvard-Smithsonian CfA copy](http://tdc-www.harvard.edu/catalogs/bsc5.html) | Published for free scientific use |
+
+## Pictures
+
+| What | Source | Licence |
+|---|---|---|
+| Sky, morning and evening: "Kloppenheim 06 (Pure Sky)" | [Poly Haven](https://polyhaven.com/a/kloppenheim_06_puresky) | CC0 |
+| Sky, sunset: "Evening Road 01 (Pure Sky)" | [Poly Haven](https://polyhaven.com/a/evening_road_01_puresky) | CC0 |
+| Sky, day: "Kloofendal 48d Partly Cloudy (Pure Sky)" | [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | CC0 |
+| Photograph of two drifting buoys on deck | [NOAA Climate.gov](https://www.climate.gov/news-features/climate-tech/doing-their-part-drifter-buoys-provide-ground-truth-climate-data), courtesy NOAA Atlantic Oceanographic and Meteorological Laboratory | US government work, free to use with credit ([Climate.gov terms](https://www.climate.gov/faqs)). Its use here does not mean that NOAA endorses this project |
 
 ## Software
-- [three.js](https://threejs.org/) (MIT), [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT), [Vite](https://vite.dev/) (MIT)
-- Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, SIL Open Font License 1.1, through Fontsource
-- The boat was modelled for this project with a script in Blender: `tools/make_boat.py`. No outside models, photos or recordings are used. All sound is made in the browser.
 
-## Methods
+| What | Licence |
+|---|---|
+| [three.js](https://threejs.org/) | MIT |
+| [Astronomy Engine](https://github.com/cosinekitty/astronomy) | MIT |
+| [Vite](https://vite.dev/), [Vitest](https://vitest.dev/) | MIT |
+| [TypeScript](https://www.typescriptlang.org/), [Playwright](https://playwright.dev/) | Apache 2.0 |
+| Typeface [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org/fonts/archivo) | SIL Open Font License 1.1 |
+
+## Made for this project
+
+- The view from above (clouds, sea and glow in `src/render/above.ts`) was written by Duet for this project as a look test, and rewritten here to run on the app's data.
+- The boats, the lantern, the can and the buoy. The boat comes from a script in Blender: `tools/make_boat.py`. The wood texture is made by the same script.
+- All sound is made in the browser. There are no recordings.
+
+## Methods we followed
+
 - Sky: S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", 2020
 - Sea: J. Tessendorf, "Simulating Ocean Water"; JONSWAP spectrum, Hasselmann et al., 1973
-- Tone curve: AgX by Troy Sobotka, polynomial fit by Benjamin Wrensch
+- Tone curves: AgX by Troy Sobotka, with the polynomial fit by Benjamin Wrensch (MIT); ACES filmic fit by Krzysztof Narkowicz (CC0)
+
+## What we changed or invented
+
+- **Story:** both boats, the lamp, and that anyone is missing. The drift is the drift of a real buoy.
+- **The hour:** the missing boat's day is played one hour later than the data, and the searches on the morning after.
+- **Clouds:** their places are real. Their height, fine shape and light are ours. The satellite picture was taken by day and is shown as night. We opened the clouds over the drift.
+- **Waves:** generated, but as high, as long and from the same direction as the wave model gives for that place and morning.
+- Venus is drawn dimmer than it was, and the night sky far brighter than the eye would see it.

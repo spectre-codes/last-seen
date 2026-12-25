@@ -128,7 +128,8 @@ vec2 skyUv(vec3 d, float side) {
 }`;
 
 const VIEW_FRAG = /* glsl */ `${ATMO_GLSL}${SUNLIGHT_GLSL}
-const float NIGHT = 9e-7;
+// Starlight and airglow, drawn about 60 times brighter than they are, so that they keep their steps in the picture format.
+const float NIGHT = 5.8e-5;
 uniform sampler2D uMulti;
 uniform float uAlt, uDip, uSunMu;
 in vec2 vUv;

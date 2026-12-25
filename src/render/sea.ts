@@ -1,12 +1,11 @@
 // The sea surface: a fan of triangles around the point below the camera, fine near the eye and coarse
-// at the horizon, bent over a round Earth. The same mesh works 2 m and 200 km up.
+// at the horizon, bent over a round Earth. From a few km up the view from above (above.ts) takes over.
 import * as THREE from 'three';
 import { ATMO_GLSL, SKYVIEW_GLSL, SUNLIGHT_GLSL } from './atmosphere.ts';
 import { ENV_SIZE, HEMI_GLSL } from './env.ts';
+import { BUOY_R } from './buoy.ts';
 import { HULL_GLSL } from './hull.ts';
 import { PHOTO_GLSL } from './photo.ts';
-import { SAT_GLSL } from './satellite.ts';
-import { SIGHT_EDGE } from './limits.ts';
 import { N } from './ocean.ts';
 import { uni, type Uniforms } from './pass.ts';
 
@@ -29,7 +28,6 @@ uniform sampler2D uDisp0, uDisp1, uDisp2, uDisp3;
 uniform vec4 uPatch, uFan;      // uFan: heading, half width, inner radius, log(outer / inner)
 uniform vec2 uTile0, uTile1, uTile2, uTile3;
 uniform float uRings, uFlat;
-uniform vec4 uFloatAt;          // the buoy: where (m from the eye's ground point), the height it floats at, on or off
 out vec2 vOff; out vec3 vPos; out float vHeight;
 void main() {
   float az = uFan.x + position.x * uFan.y;
@@ -45,8 +43,6 @@ void main() {
     if (lod.w < 7.0) d += textureLod(uDisp3, g / uPatch.w + uTile3, lod.w).xyz;
     d *= uFlat;
   }
-  // The buoy's height leaves out the shortest waves, so the water round it, half a metre wide, is held to its waterline.
-  if (uFloatAt.w > 0.0) { vec2 w = g + d.xz - uFloatAt.xy; d.y = mix(d.y, uFloatAt.z, exp(-dot(w, w) / 0.32)); }
   vOff = g; vHeight = d.y;
   vPos = onEarth(g + d.xz, d.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0);
@@ -56,13 +52,13 @@ const FRAG = /* glsl */ `
 precision highp float;
 ${ATMO_GLSL}${SUNLIGHT_GLSL}${SKYVIEW_GLSL}${HEMI_GLSL}${HULL_GLSL}${PHOTO_GLSL}
 uniform sampler2D uSlope0, uSlope1, uSlope2, uSlope3, uDisp1, uDisp2;
-uniform sampler2D uSkyLight, uSkyThrough, uEnv, uChart, uGlow;
-uniform vec4 uPatch, uChartAt, uGlowAt;   // uChartAt: chart texture centre rel. to camera (m), 1/size, strength
-uniform vec2 uTile0, uTile1, uTile2, uTile3, uCloudAt, uRipple;
+uniform sampler2D uSkyLight, uSkyThrough, uEnv, uCover, uBuoyAt;
+uniform vec4 uPatch;
+uniform vec2 uTile0, uTile1, uTile2, uTile3, uRipple;
 uniform vec3 uEye, uMoon, uMoonLight;
-uniform float uFlatF, uRough, uCapillary, uCrest, uWake, uSlap, uLamp; uniform vec3 uLampAt;
+uniform float uRough, uCapillary, uCrest, uWake, uSlap, uLamp, uPaint, uBuoyOn; uniform vec3 uLampAt;
 uniform mat4 uToBoat;
-uniform vec3 uStripA, uStripB, uGlowLow, uGlowHigh; uniform float uFoam;
+uniform float uFoam;
 in vec2 vOff; in vec3 vPos; in float vHeight;
 layout(location = 0) out vec4 o;
 
@@ -81,7 +77,20 @@ vec3 glitter(vec3 L, vec3 V, vec2 m, vec2 s2) {
   float h2 = H.y * H.y;
   return vec3(f * p / ((1.0 + smithL(zl, s) + smithL(zv, s)) * zv * h2 * h2 * 4.0));
 }
-${SAT_GLSL}
+// How much of the boat a ray from the water at b (boat axes) meets, and at what height on its side. The ray widens
+// with distance, as a reflection in moving water does, so the edges of the mirror image are soft.
+vec2 meetsHull(vec3 b, vec3 r) {
+  if (abs(b.x) > 6.0 || abs(b.z) > 8.0) return vec2(0.0);
+  float t = 0.03, cover = 0.0, y = 0.0, sum = 0.0;
+  for (int i = 0; i < 14; i++) {
+    vec3 p = b + r * t; float k = min(skin(p), (rail(p.z) - p.y) * 0.8), w = 0.03 + 0.20 * t, c = smoothstep(-w, w * 0.7, k);
+    if (c > cover) cover = c;
+    y += p.y * c; sum += c;
+    if (cover > 0.98 || p.y > 1.5 || t > 4.0) break;
+    t += clamp(-k * 0.5, 0.06, 0.42);
+  }
+  return vec2(cover, y / max(sum, 1e-3));
+}
 void main() {
   vec3 bp = (uToBoat * vec4(vPos, 1.0)).xyz;
   if (insideHull(bp)) discard;
@@ -91,10 +100,7 @@ void main() {
   vec3 up = normalize(vPos + vec3(0.0, ${(6371000).toFixed(1)}, 0.0));
   vec3 V = -d;
 
-  // From high up, wind and slicks show as broad patches of rougher and smoother water.
-  vec2 m = vec2(0.0), var = vec2(uRough) * (uFlatF > 0.0 ? 1.0 : 0.55 + 0.9 * texture(uCover, (uCloudAt + vOff * 1e-3) / vec2(83.0, 37.0)).b * texture(uCover, (uCloudAt + vOff * 1e-3) / 19.0).r * 2.0);
-  float foam = 0.0;
-  if (uFlatF > 0.0) {
+  vec2 m, var; float foam;
   vec4 s0 = texture(uSlope0, vOff / uPatch.x + uTile0), s1 = texture(uSlope1, vOff / uPatch.y + uTile1);
   vec4 s2 = texture(uSlope2, vOff / uPatch.z + uTile2), s3 = texture(uSlope3, vOff / uPatch.w + uTile3);
   m = s0.xy + s1.xy + s2.xy + s3.xy;
@@ -120,7 +126,6 @@ void main() {
   foam = max(broken, side);
   foam = foam <= 0.001 ? 0.0 : smoothstep(0.92 - 0.95 * foam, 1.20 - 0.70 * foam, 0.12 + smoothstep(0.28, 0.72, net) * 0.88) * smoothstep(0.0, 0.25, foam);
   var += foam * 0.05;
-  }
 
   // Seen at a low angle, only the slopes that face you are visible.
   float sig = sqrt(0.5 * (var.x + var.y));
@@ -136,10 +141,7 @@ void main() {
   vec3 sky = textureLod(uEnv, hemiUv(normalize(R)), clamp(log2(max(sig * 1.1, 0.004) * ${ENV_SIZE.toFixed(1)}), 0.0, 6.0)).rgb;
 
   float muS = dot(up, uSun);
-  float shade = satShade(uCloudAt + vOff * 1e-3);
-  vec3 sunE = toSun(RG + 0.002, muS) * shade;
-  // From above, the Sun on the water stays white: one thing only may be warm.
-  sunE = mix(sunE, dot(sunE, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.92, 1.0, 1.12), uSatOn);
+  vec3 sunE = toSun(RG + 0.002, muS);
   vec3 skyE = PI * textureLod(uEnv, vec2(0.5), 6.0).rgb;
   // Light that went in and came back out: clear tropical blue.
   vec3 water = (sunE * max(muS, 0.0) * 0.9 + skyE) / PI * vec3(0.0030, 0.0260, 0.0560);
@@ -147,44 +149,42 @@ void main() {
   float through = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z)))), 3.0);
   float crest = smoothstep(0.1, 1.2, vHeight / uCrest) * (0.35 + 1.3 * clamp(dot(m, m) * 5.0, 0.0, 1.0));
   water += sunE * through * crest * vec3(0.004, 0.017, 0.017) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0 - max(uEye.y, 0.0) / 25.0);
-  // Seen from high up: wind roughens the water in streaks and patches, and that is what gives a sea its texture.
-  if (uSatOn > 0.0) {
-    vec2 km = uCloudAt + vOff * 1e-3;
-    float streak = texture(uCover, vec2(dot(km, vec2(0.81, 0.59)) / 47.0, dot(km, vec2(-0.59, 0.81)) / 11.0)).g * 0.6 + texture(uCover, km / 23.0 + 0.4).a * 0.4;
-    float k = uSatOn * smoothstep(0.30, 0.72, streak);
-    sky *= mix(1.0, 0.45 + 1.5 * k, uSatOn); water *= mix(1.0, 0.42 + 0.35 * k, uSatOn);
+  vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;
+  // The boat and the buoy stand in the way of the sky: the water next to them shows them, upside down and broken up.
+  vec3 br = mat3(uToBoat) * R;
+  vec2 hull = meetsHull(bp, br);
+  if (hull.x > 0.0) {
+    vec3 paint = uPaint > 0.5 ? (hull.y > 0.42 ? vec3(0.42, 0.40, 0.35) : vec3(0.30, 0.050, 0.028)) : vec3(0.20, 0.21, 0.20);
+    vec3 out_ = normalize(vec3(sign(bp.x) * 1.0, 0.15, 0.0));
+    vec3 lit = paint * (skyE * 0.34 + LAMP * uLamp * 1.1 / ld) / PI;
+    sky = mix(sky, lit, hull.x);
+    water *= 1.0 - 0.55 * hull.x;
+  }
+  // Right against the wood the water sees half as much sky.
+  float beside = exp(-max(-skin(vec3(bp.x, clamp(bp.y, -0.35, 0.4), bp.z)), 0.0) * 5.0) * step(abs(bp.z), 3.6) * step(abs(bp.x), 3.0);
+  water *= 1.0 - 0.6 * beside;
+  if (uBuoyOn > 0.0) {
+    vec3 c = texelFetch(uBuoyAt, ivec2(0), 0).xyz, w = vPos - c; float rr = ${BUOY_R.toFixed(4)};
+    float b_ = dot(w, normalize(R)), q_ = dot(w, w) - rr * rr, D = b_ * b_ - q_;
+    float near = exp(-max(length(w.xz) - rr, 0.0) * 9.0);
+    float gap = sqrt(max(dot(w, w) - b_ * b_, 0.0)) - rr, soft_ = 0.012 + 0.16 * max(-b_, 0.0), sees = b_ < 0.0 ? smoothstep(soft_, -soft_ * 0.6, gap) : 0.0;
+    if (sees > 0.0) {
+      vec3 h = (w + normalize(R) * (-b_ - sqrt(max(D, 0.0)))) / rr;
+      vec3 lit = vec3(0.52, 0.50, 0.45) * (skyE * (0.55 + 0.25 * h.y) + sunE * max(dot(h, uSun), 0.0)) / PI;
+      sky = mix(sky, lit, sees * smoothstep(-0.25, 0.1, h.y + 0.1));
+    }
+    water *= 1.0 - 0.55 * near; sky *= 1.0 - 0.25 * near;
   }
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
-  vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;
   vec3 lampE = LAMP * uLamp / ld;
   if (uLamp > 0.0 && ld < 60.0) lampE *= lampShade(bp, (uToBoat * vec4(uLampAt, 1.0)).xyz);
-  // A small lamp close to the water: its reflection is broad and broken, never a stripe.
-  col += min(lampE * glitter(normalize(lv), V, m, var + 0.05), LAMP * uLamp * 0.35);
+  // A small lamp close to the water: bright on the slopes that face it, broken by the ones that do not.
+  col += min(lampE * glitter(normalize(lv), V, m, var + 0.004), LAMP * uLamp * 7.0);
+  col += lampE * vec3(0.006, 0.010, 0.010) * max(0.0, normalize(lv).y);
   float facing = 0.62 + 0.38 * clamp(dot(normalize(vec3(-m.x, 0.6, -m.y)), normalize(vec3(uSun.x, max(uSun.y, 0.25), uSun.z))), 0.0, 1.0);
   vec3 white = min(lampE * 0.12, vec3(0.6) * uLamp) + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.80 * facing;
   col = mix(col, white, foam * 0.85);
-
-  // Water the search has already covered: the strip 2 km either side of the boat.
-  if (uChartAt.w > 0.0) {
-    vec2 cu = (vOff - uChartAt.xy) * vec2(uChartAt.z, -uChartAt.z) + 0.5;
-    vec2 st = (texture(uChart, cu).rg - ${SIGHT_EDGE.toFixed(5)}) / ${(1 - SIGHT_EDGE).toFixed(5)};
-    if (all(greaterThan(cu, vec2(0.0))) && all(lessThan(cu, vec2(1.0)))) {
-      float fw = clamp(dist * 4e-6, 0.02, 0.5);
-      col += uChartAt.w * (uStripA * smoothstep(0.0, fw, st.r) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.10, st.r)))
-                         + uStripB * smoothstep(0.0, fw, st.g) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.10, st.g))));
-    }
-  }
-
-  // The model runs: how many end in each square km, as light in the water.
-  if (uGlowAt.w > 0.0) {
-    vec2 gu = (vOff - uGlowAt.xy) * vec2(uGlowAt.z, -uGlowAt.z) + 0.5;
-    if (all(greaterThan(gu, vec2(0.0))) && all(lessThan(gu, vec2(1.0)))) {
-      float k = texture(uGlow, gu).r;
-      float v = 1.0 - exp(-1.7 * pow(k, 1.25));
-      col += uGlowAt.w * mix(uGlowLow, uGlowHigh, v * v) * v;
-    }
-  }
 
   // Air between the eye and the water.
   float el = asin(clamp(d.y, -1.0, 1.0));
@@ -194,7 +194,6 @@ void main() {
   float part = clamp(dist / max(full, 1.0), 0.0, 1.0);
   vec2 au = skyUv(d, -1.0);
   vec3 air = texture(uSkyLight, au).rgb * part;
-  air *= mix(vec3(1.0), HIGH_AIR, uSatOn);
   vec3 thr = pow(texture(uSkyThrough, au).rgb, vec3(part));
   if (uPhoto.x > 0.0) {
     // Under a photographed sky the far water fades into that picture's own horizon.
@@ -225,7 +224,7 @@ export function makeSea(shared: Uniforms, rings: number, sectors: number): { mes
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const u: Uniforms = {
-    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1), uFlatF: uni(1), uRipple: uni(new THREE.Vector2()),
+    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1), uRipple: uni(new THREE.Vector2()),
   };
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);

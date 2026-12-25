@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import meta from '../data/boat.json';
 import { ATMO_GLSL, SUNLIGHT_GLSL } from './atmosphere.ts';
+import { WATER_GLSL } from './buoy.ts';
 import { HEMI_GLSL } from './env.ts';
+import { DROP, HOOK, lantern, pole } from './lantern.ts';
 import { mulberry32 } from '../model/cloud.ts';
 import type { Ocean } from './ocean.ts';
 import { uni, type Uniforms } from './pass.ts';
@@ -29,7 +31,7 @@ void main() {
 
 const LIGHTING = /* glsl */ `
 ${ATMO_GLSL}${SUNLIGHT_GLSL}${HEMI_GLSL}
-uniform vec3 uSun, uEye, uLampAt; uniform sampler2D uEnv; uniform float uLamp, uFill, uShow;
+uniform vec3 uSun, uEye, uLampAt; uniform sampler2D uEnv; uniform float uLamp, uFill;
 uniform highp sampler2DShadow uShadow;
 const vec3 LAMP = vec3(1.0, 0.56, 0.21);
 float sunSeen(vec4 s) {
@@ -57,9 +59,12 @@ const FRAG = /* glsl */ `
 precision highp float;
 ${LIGHTING}
 uniform sampler2D uWood; uniform float uWet, uPaint;
-in vec3 vW, vN, vL; in vec2 vG; in vec4 vD, vS;
+${WATER_GLSL}
+in vec3 vW, vN, vL; in vec2 vG; in vec4 vD, vS; uniform mat4 modelMatrix;
 layout(location = 0) out vec4 o;
 void main() {
+  // Your boat's stern lamp on its short pole: the missing boat has a lantern instead.
+  if (uPaint > 0.5 && vL.x < -0.54 && vL.x > -0.72 && vL.z < -3.16 && vL.y > 0.78) discard;
   float ao = clamp(vD.x, 0.0, 1.0), edge = vD.y, id = vD.z;
   int mat = int(vD.w * 16.0 * 255.0 / 255.0 + 0.5);
   vec2 g = vG / 0.8 + vec2(id * 7.31, id * 3.17);
@@ -74,8 +79,8 @@ void main() {
     float w3 = texture(uWood, vG / 0.27 + id * 2.3).b;
     float keep = mat == 0 ? 0.375 : mat == 1 ? 0.385 : mat == 2 ? 0.43 : 0.41;
     paint = mat == 0 ? vec3(0.50, 0.52, 0.50) : mat == 1 ? vec3(0.030, 0.115, 0.150) : mat == 2 ? vec3(0.23, 0.33, 0.35) : vec3(0.095, 0.15, 0.155);
-    // The missing boat: the same builder's boat in another paint, ochre with a white strake, and more worn.
-    if (uPaint > 0.5) { paint = mat == 0 ? vec3(0.46, 0.215, 0.050) : mat == 1 ? vec3(0.52, 0.50, 0.44) : mat == 2 ? vec3(0.30, 0.135, 0.040) : vec3(0.115, 0.075, 0.05); keep += 0.022; }
+    // The missing boat: the same builder's boat in another paint, red with a white strake, and more worn.
+    if (uPaint > 0.5) { paint = mat == 0 ? vec3(0.36, 0.052, 0.026) : mat == 1 ? vec3(0.52, 0.50, 0.44) : mat == 2 ? vec3(0.27, 0.070, 0.034) : vec3(0.115, 0.055, 0.04); keep += 0.016; }
     paint *= 0.80 + 0.35 * w2.b + 0.10 * (fract(id * 5.1) - 0.5);
     float m = w.b * 0.34 + w2.b * 0.22 + w3 * 0.30 + w.r * 0.14 - edge * 0.085 - (1.0 - w.g) * 0.10;
     worn = 1.0 - smoothstep(keep - 0.012, keep + 0.012, m);
@@ -102,6 +107,16 @@ void main() {
   float amp = 0.0022 / (1.0 + (length(px) + length(py)) * 160.0);
   N = normalize(abs(det) * N - sign(det) * amp * (hx * r1 + hy * r2));
 
+  // Where the water stands on the planks right now, and the dark band that the last waves left above it.
+  float side = 0.0, contact = 0.0;
+  if (uPaint > 0.5 && ao > 0.2 && vL.y < 0.75 && dot(vN, modelMatrix[0].xyz * sign(vL.x)) > -0.1) {
+    float over = vW.y - waterAt(vW.xz, vec4(0.0)), rag = (w2.b - 0.5) * 0.10 + (w.b - 0.5) * 0.05;
+    side = smoothstep(0.17 + rag, 0.075 + rag, over); contact = smoothstep(0.022, 0.002, abs(over - 0.006)) * smoothstep(0.42, 0.62, w.b + 0.2 * w2.b);
+    // Growth and old stain below the line where it usually floats.
+    base = mix(base, vec3(0.040, 0.046, 0.026) * (0.6 + w2.b), 0.75 * smoothstep(0.24, 0.10, vL.y + rag * 1.5));
+    base *= mix(1.0, 0.34, side); rough = mix(rough, 0.10, side);
+  }
+
   // Damp boards low in the boat.
   float damp_ = uWet * smoothstep(0.05, -0.14, vL.y) * smoothstep(0.30, 0.62, w2.b + 0.12);
   damp_ = max(damp_, step(vL.y, 0.12) * step(0.0, abs(vL.x) - 0.6) * 0.0);
@@ -113,6 +128,16 @@ void main() {
   vec3 F0 = mix(vec3(0.04), base, metal);
   vec3 dif = base * (1.0 - metal);
   vec3 E = toSun(RG + 0.003, uSun.y) * (uSun.y > -0.03 ? sunSeen(vS) : 0.0);
+  // The can stands on this wood: dark right under its edge, and its shadow away from the Sun.
+  if (uPaint < 0.5) {
+    const vec3 C = vec3(${meta.can.x.toFixed(4)}, ${(meta.can.y + meta.can.h * 0.5).toFixed(4)}, ${meta.can.z.toFixed(4)}), B = vec3(${meta.can.hx.toFixed(4)}, ${(meta.can.h * 0.5).toFixed(4)}, ${meta.can.hz.toFixed(4)});
+    vec3 q = vL - C; float off = length(max(abs(q.xz) - B.xz, 0.0)), below = smoothstep(0.10, 0.0, q.y + B.y);
+    ao *= 1.0 - below * (0.62 * exp(-off * 30.0) + 0.38 * exp(-off * 7.5));
+    vec3 s_ = uSun * mat3(modelMatrix), inv = 1.0 / (s_ + vec3(1e-5)), t0 = (-B - q) * inv, t1 = (B - q) * inv, lo = min(t0, t1), hi = max(t0, t1);
+    float in_ = max(max(lo.x, lo.y), lo.z), out_ = min(min(hi.x, hi.y), hi.z);
+    // Diesel in clear plastic lets a little light through.
+    if (out_ > 0.0) E *= 1.0 - 0.80 * smoothstep(0.0, 0.03 + 0.05 * max(in_, 0.0), out_ - max(in_, 0.0)) * step(-0.02, in_);
+  }
   vec3 H = normalize(V + uSun);
   float nl = max(dot(N, uSun), 0.0), nh = max(dot(N, H), 0.0);
   float a = rough * rough;
@@ -131,7 +156,10 @@ void main() {
   // The small stern lamp.
   vec3 l = uLampAt - vW; float d2 = dot(l, l); l /= sqrt(d2 + 1e-3); d2 += 2.2;
   float ln = max(dot(N, l), 0.0);
-  col += LAMP * uLamp * 9.0 * (0.25 + 0.75 * ln) / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
+  float soft_ = uPaint > 0.5 ? 0.20 + 0.80 * ln : 0.25 + 0.75 * ln; if (uPaint > 0.5) d2 -= 1.9;
+  col += LAMP * uLamp * (uPaint > 0.5 ? 5.5 : 9.0) * soft_ / d2 * (dif / PI + F0 * ggx(max(dot(N, normalize(l + V)), 0.0), max(a, 0.05)) * 0.3) * smoothstep(0.0, 0.4, ao);
+  // The thin line of foam and wet shine right at the water.
+  col = mix(col, (skyFrom(vec3(0.0, 1.0, 0.0), 6.0) + LAMP * uLamp * 0.25 / d2) * 0.55, contact * 0.6);
   o = vec4(col, 1.0);
 }`;
 
@@ -164,7 +192,7 @@ void main() {
   float ndl = dot(N, uSun);
   if (vM > 0.5) {   // cap
     vec3 base = vec3(0.045, 0.05, 0.05) * (0.7 + 0.5 * a.r);
-    o = vec4(base * (E * max(ndl, 0.0) / PI + skyFrom(N, 5.0) + lamp * 0.2) + 0.03 * skyFrom(reflect(-V, N), 4.0), 1.0) * uShow;
+    o = vec4(base * (E * max(ndl, 0.0) / PI + skyFrom(N, 5.0) + lamp * 0.2) + 0.03 * skyFrom(reflect(-V, N), 4.0), 1.0);
     return;
   }
   float above = dot(vW - uLevelAt, normalize(uLevelUp));
@@ -182,7 +210,7 @@ void main() {
   float f = 0.035 + 0.25 * pow(1.0 - nv, 5.0);
   vec3 H = normalize(V + uSun);
   col += f * mix(0.8, 0.35, scuff) * skyFrom(reflect(-V, N), 3.6) + E * 0.03 * ggx(max(dot(N, H), 0.0), 0.16);
-  o = vec4(col, 1.0) * uShow;
+  o = vec4(col, 1.0);
 }`;
 
 export interface Pose { heave: number; pitch: number; roll: number }
@@ -191,8 +219,6 @@ export class Boat {
   readonly group = new THREE.Group();
   readonly u: Uniforms;
   readonly hullTexture: THREE.DataTexture;
-  /** The same can, seen on its own while the app's boat is too far away to show it. */
-  readonly can: CanView;
   /** 0 empty, 1 full. */
   fuel = 1;
   /** Chart position (km) and compass heading (radians). */
@@ -200,9 +226,10 @@ export class Boat {
   y = 0;
   heading = 0;
   /** Pixels one metre covers at a distance of one metre. */
-  readonly haloPx = uni(1000);
-  /** The lamp is never drawn smaller than this many pixels, so the boat can be followed from far off. */
-  readonly haloLeast = uni(18);
+  readonly px = uni(1000);
+  /** The missing boat's lantern swings on its hook. */
+  private readonly lamp: THREE.Mesh;
+  private readonly pole: THREE.Mesh;
   /** How hard the bow has just hit the water, 0..1. Falls away over a second. */
   readonly slap = uni(0);
   /** How much deeper than usual it lies, metres. */
@@ -233,7 +260,8 @@ export class Boat {
     this.u = {
       uTrans: shared.uTrans, uSun: shared.uSun, uEye: shared.uEye, uEnv: shared.uEnv, uLamp: uni(0), uLampAt: uni(new THREE.Vector3()),
       uShadow: uni(dt), uShadowM: uni(new THREE.Matrix4()), uWood: uni(wood), uWet: uni(1), uPaint: uni(0),
-      uLevelAt: uni(new THREE.Vector3()), uLevelUp: uni(new THREE.Vector3(0, 1, 0)), uFill: uni(1), uShow: uni(1),
+      uLevelAt: uni(new THREE.Vector3()), uLevelUp: uni(new THREE.Vector3(0, 1, 0)), uFill: uni(1),
+      ...Object.fromEntries(['uDisp0', 'uDisp1', 'uDisp2', 'uDisp3', 'uPatch', 'uTile0', 'uTile1', 'uTile2', 'uTile3'].map((k) => [k, shared[k]])),
     };
     const mat = (vertexShader: string, fragmentShader: string, o: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial =>
       new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, vertexShader, fragmentShader, side: THREE.DoubleSide, ...o });
@@ -254,20 +282,14 @@ export class Boat {
       return q;
     };
     this.shell = new THREE.Mesh(geo('can'), mat(CAN_VERT, SHELL_FRAG));
-    this.can = new CanView(geo('can'), this.u);
-    for (const m of [body, this.shell]) {
+    this.pole = new THREE.Mesh(pole(meta.scale), body.material);
+    this.lamp = new THREE.Mesh(lantern(meta.scale), body.material);
+    this.lamp.matrixAutoUpdate = false;
+    this.pole.visible = this.lamp.visible = false;
+    for (const m of [body, this.shell, this.pole, this.lamp]) {
       m.frustumCulled = false;
       this.group.add(m);
     }
-    // The air round the lamp: a soft glow, so it never looks like a cut-out shape.
-    const halo = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(meta.light), 3)), new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { uLamp: this.u.uLamp, uPx: this.haloPx, uLeast: this.haloLeast }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'uniform float uPx, uLeast; out float vFar; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); float s = uPx * 0.9 / gl_Position.w; gl_PointSize = clamp(s, uLeast, 420.0); vFar = clamp(max(uLeast / s, gl_Position.w / 9.0), 1.0, 9.0); }',
-      fragmentShader: 'precision highp float; uniform float uLamp; in float vFar; layout(location = 0) out vec4 o; void main() { float d = length(gl_PointCoord * 2.0 - 1.0); o = vec4(vec3(1.0, 0.52, 0.17) * uLamp * vFar * (0.50 * exp(-d * d * 26.0) + 0.16 * exp(-d * 3.6)) * smoothstep(1.0, 0.6, d), 1.0); }',
-    }));
-    halo.renderOrder = 9;
-    halo.frustumCulled = false;
-    this.group.add(halo);
     this.group.matrixAutoUpdate = false;
     this.shadowGroup.matrixAutoUpdate = false;
     const depthOnly = new THREE.ShaderMaterial({
@@ -292,7 +314,9 @@ export class Boat {
   set missing(on: boolean) {
     this.u.uPaint.value = on ? 1 : 0;
     this.shell.visible = !on;
-    this.sink = on ? 0.13 : 0; // a day of water in the bilge
+    this.pole.visible = this.lamp.visible = on;
+    this.u.uFill.value = on ? 1.45 : 1; // more of the sky on the side that faces us
+    this.sink = on ? 0.19 : 0; // a day of water in the bilge
   }
 
   /** Floats the boat: heave, pitch and roll chase the water under five points of the hull. */
@@ -346,8 +370,12 @@ export class Boat {
     const up = f.clone().cross(left);
     const m = this.group.matrix.makeBasis(left, up, f).setPosition(at.x, at.y + heave - this.sink, at.z);
     this.group.matrixWorldNeedsUpdate = true;
-    this.spray.mesh.material.uniforms.uPx.value = this.haloPx.value;
-    this.u.uLampAt.value.set(...(meta.light as [number, number, number])).applyMatrix4(m);
+    this.spray.mesh.material.uniforms.uPx.value = this.px.value;
+    // The lantern hangs plumb, and swings a little late.
+    const plumb = new THREE.Vector3(left.y - 1.6 * this.slosh.x, up.y, f.y - 1.6 * this.slosh.z).normalize();
+    const swing = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), plumb);
+    this.lamp.matrix.compose(HOOK, swing, new THREE.Vector3(1, 1, 1));
+    this.u.uLampAt.value.copy(new THREE.Vector3(0, -DROP, 0).applyQuaternion(swing).add(HOOK)).applyMatrix4(m);
     const { can } = meta;
     this.u.uLevelAt.value.set(can.x, can.y + 0.006 + (can.h - 0.055) * Math.max(0, this.fuel), can.z).applyMatrix4(m);
     this.u.uLevelUp.value.set(left.x * this.slosh.x + f.x * this.slosh.z, 1, left.z * this.slosh.x + f.z * this.slosh.z).normalize();
@@ -443,40 +471,6 @@ class Spray {
       v.set([side * (0.55 + 0.32 * up + 0.7 * rand()), up, 0.1 - 0.9 * rand(), 0.9 + 0.8 * rand()], k);
     }
     this.mesh.geometry.getAttribute('drop').needsUpdate = true;
-  }
-}
-
-/** The diesel can filmed on its own, for a corner of the picture. Same model, same light, its own level. */
-export class CanView {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(26, 0.86, 0.1, 10);
-  readonly u: Uniforms;
-
-  constructor(shell: THREE.BufferGeometry, boat: Uniforms) {
-    const { can } = meta;
-    const eye = new THREE.Vector3(can.x + 0.36, can.y + can.h * 0.5 + 0.26, can.z - 1.12);
-    this.u = {
-      ...boat, uEye: uni(eye), uLamp: uni(0), uFill: uni(1), uShow: uni(0), uLevelAt: uni(new THREE.Vector3(can.x, 0, can.z)), uLevelUp: uni(new THREE.Vector3(0, 1, 0)),
-      uShadowM: uni(new THREE.Matrix4().makeTranslation(9, 9, 9)),   // outside the shadow map: nothing shades it
-    };
-    const o = {
-      glslVersion: THREE.GLSL3, uniforms: this.u, vertexShader: CAN_VERT, side: THREE.DoubleSide, transparent: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    } as const;
-    const m = new THREE.Mesh(shell, new THREE.ShaderMaterial({ ...o, fragmentShader: SHELL_FRAG }));
-    m.frustumCulled = false;
-    this.scene.add(m);
-    this.camera.position.copy(eye);
-    this.camera.lookAt(can.x, can.y + can.h * 0.53, can.z);
-    this.camera.updateMatrixWorld();
-  }
-
-  /** `fuel` 0..1, `show` 0..1, `fill`: how much brighter than on the water this has to be drawn. */
-  set(fuel: number, show: number, fill: number): void {
-    const { can } = meta;
-    this.u.uLevelAt.value.y = can.y + 0.006 + (can.h - 0.055) * fuel;
-    this.u.uShow.value = show;
-    this.u.uFill.value = fill;
   }
 }
 

@@ -6,12 +6,12 @@ const p = await b.newPage({ viewport: { width, height } });
 p.on('pageerror', (e) => console.log('ERROR', e.message));
 await p.goto(`http://localhost:5199/last-seen/?step&quality=${process.argv[3] ?? 'high'}`);
 await p.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
-for (const [ph, t] of [['opening', 3], ['rise', 4], ['plan', 1], ['run', 8], ['dead', 2], ['climb', 8], ['climb', 13], ['climb', 20], ['end', 1]]) {
+const SHOTS = [['opening', 3], ['opening', 8], ['rise', 2.4], ['rise', 3.6], ['run', 4], ['dead', 2], ['lost', 4.8], ['lost', 11.5], ['above', 1], ['above', 8], ['above', 19], ['dive', 2], ['dive', 4], ['end', 3]];
+for (const [ph, t] of SHOTS) {
   console.log(await p.evaluate(async ([ph, t]) => {
     const { tale, world } = window.lastSeen;
     for (let n = 0; n < 5000 && !(tale.phase === ph && tale.t >= t); n++) {
       if (tale.phase === 'opening' && ph !== 'opening') tale.search();
-      if (tale.phase === 'plan' && ph === 'run') tale.searchLastSeen();
       window.frame(1 / 30, false);
     }
     world.timer.on = true;

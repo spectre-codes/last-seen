@@ -43,7 +43,7 @@ if (what === 'sound') {
     const tick = () => {
       if (tale.phase !== seen) { seen = tale.phase; marks.push([seen, (performance.now() - t0) / 1000 + lag]); }
       window.visit(tale);
-      if (tale.phase === 'end' && tale.t > 10) return rec.stop();
+      if (tale.phase === 'end' && tale.t > 9) return rec.stop();
       requestAnimationFrame(tick);
     };
     tick();
@@ -87,7 +87,7 @@ if (what === 'sound') {
   for (let i = a; i < z; i++) {
     const s = await p.evaluate((ms) => window.advance(ms, true), 1000 / fps);
     if (s.split(' ')[0] !== seen) { seen = s.split(' ')[0]; console.log(`${(i / fps).toFixed(2)} s: ${s}`); }
-    if (s.startsWith('end') && +s.split(' ')[1] > 10) break;
+    if (s.startsWith('end') && +s.split(' ')[1] > 9) break;
     await p.screenshot({ path: `${out}/${String(i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 94 });
   }
 }

@@ -1,6 +1,6 @@
 // FFT ocean. Four square patches of different size hold different wavelengths, so the sea does not
 // visibly repeat. The spectrum is scaled so that 4 x the standard deviation of the surface equals the
-// real significant wave height, split between wind sea and swell the way the forecast model gives it.
+// real significant wave height, split between wind sea and swell the way the wave model gives it.
 import * as THREE from 'three';
 import { gaussian, mulberry32 } from '../model/cloud.ts';
 import { Pass, target, uni } from './pass.ts';
@@ -26,9 +26,9 @@ const BREAK = [9, 2.0, 1.85, 9] as const;
 interface Train { hs: number; tp: number; toX: number; toZ: number; spread: number; gamma: number }
 
 /**
- * Splits the forecast into wave trains. It names the total height, the wind sea and the first swell, but not what
+ * Splits the wave model's sea state into wave trains. It names the total height, the wind sea and the first swell, but not what
  * makes up the rest. Here a quarter of that energy goes to a short cross sea and the remainder to a second swell,
- * so the total height stays exactly as forecast.
+ * so the total height stays exactly as the model gives it.
  */
 export function waveTrains(s: SeaState): Train[] {
   const rest = Math.sqrt(Math.max(0, s.wave_height ** 2 - s.wind_wave_height ** 2 - s.swell_wave_height ** 2));

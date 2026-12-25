@@ -46,11 +46,9 @@ export function moonlight(lit: number): number {
   return 10 ** (-0.4 * (0.026 * angle + 4e-9 * angle ** 4)) / 400_000;
 }
 
-/** The moment on that evening when the Sun stands at `alt` degrees on its way down. */
-export function whenSunAt(alt: number, near: Date, lat: number, lon: number): Date {
-  const obs = new A.Observer(lat, lon, 0);
-  const from = new Date(near.getTime() - 6 * 3_600_000);
-  const t = A.SearchAltitude(A.Body.Sun, obs, -1, from, 1, alt);
+/** The next moment after `from` when the Sun stands at `alt` degrees, on its way up (1) or down (-1). */
+export function whenSunAt(alt: number, from: Date, lat: number, lon: number, way: 1 | -1 = -1): Date {
+  const t = A.SearchAltitude(A.Body.Sun, new A.Observer(lat, lon, 0), way, from, 1, alt);
   if (!t) throw new Error(`The Sun never reaches ${alt} degrees here`);
   return t.date;
 }

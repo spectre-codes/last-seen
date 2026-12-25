@@ -2,6 +2,7 @@
 import story from './data/story-7810887.json';
 import sats from './data/clouds.json';
 import { TextureLoader, Vector3, type Texture } from 'three';
+import type { AboveLight } from './render/above.ts';
 import { Boat } from './render/boat.ts';
 import { PhotoSky, SKY_NAMES, type SkyName } from './render/photo.ts';
 import { QUALITY, World, type View } from './render/world.ts';
@@ -17,6 +18,8 @@ const boat = new Boat(await (await fetch(`${import.meta.env.BASE_URL}boat.bin`))
 world.addBoat(boat);
 world.resize(innerWidth, innerHeight);
 const rad = Math.PI / 180;
+const DARK: AboveLight = { glow: 0, lamp: [0, 0], lampI: 0, boat: [0, 0], boatI: 0, own: 0, pool: [0, 0], cut: [0, 0], dawn: 0, sunrise: 0, gap: [0, 0, 0, 0], gapSize: [0, 0] };
+const NONE = { x: 0, y: 0, gain: 0, size: 1 };
 export interface LabShot extends Partial<View> { sun: number; exp: number; t?: number; frames?: number; fuel?: number; lamp?: number; wake?: number; bh?: number; eye?: [number, number, number] }
 Object.assign(window, {
   world,
@@ -38,7 +41,7 @@ Object.assign(window, {
         v.alt = e.y;
       }
       world.look(v);
-      world.render(v, (s.t ?? 100) + i / 60);
+      world.render({ low: v, high: v, light: DARK, mix: 0, points: [NONE, NONE] }, (s.t ?? 100) + i / 60);
     }
     return s.frames ? '' : `Hs rendered ${world.ocean.renderedHs(world.renderer).toFixed(3)} wanted ${world.ocean.spectrum.hs.toFixed(3)}`;
   },

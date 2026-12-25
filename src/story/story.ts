@@ -1,16 +1,18 @@
 // The film as a list of shots: open water, the bow, the can; up over the search; the empty can; the other boat for a
-// whole day; the same light from above; the app's search; and down to what was really there.
+// whole day and into the night; the same light from above; the app's search; and down to what was really there.
 import * as THREE from 'three';
 import type { Boat } from '../render/boat.ts';
 import type { Buoy } from '../render/buoy.ts';
-import type { Beacon, FewRuns, Glow, Strips, Track } from '../render/marks.ts';
-import type { View, World } from '../render/world.ts';
 import { BOAT_META } from '../render/boat.ts';
+import type { Point } from '../render/grade.ts';
+import type { Glow, Strips, Track } from '../render/marks.ts';
+import type { AboveLight } from '../render/above.ts';
+import type { Shot, World } from '../render/world.ts';
 import { TANK_KM, smoothDrawn, truncatePolyline, type Pt, type RoutePt } from '../model/track.ts';
 import { judge, lastSeenSquare, type Answer, type Verdict } from './answer.ts';
 import { clamp, curve, ease, lerp, lerpAngle, ramp, smooth } from './curves.ts';
-import type { Evening } from './light.ts';
-import type { Beat, Reveal } from './reveal.ts';
+import type { Daylight } from './light.ts';
+import { DISSOLVE_S, type Beat, type Reveal } from './reveal.ts';
 
 const RAD = Math.PI / 180;
 export type Phase = 'opening' | 'rise' | 'plan' | 'run' | 'dead' | 'lost' | 'above' | 'dive' | 'end';
@@ -21,15 +23,16 @@ interface Cam { x: number; y: number; alt: number; heading: number; pitch: numbe
 function between(a: Cam, b: Cam, t: number, tGround = t): Cam {
   return {
     x: lerp(a.x, b.x, tGround), y: lerp(a.y, b.y, tGround),
-    alt: Math.exp(lerp(Math.log(a.alt), Math.log(b.alt), t)),
+    // By ratio, as a climb is felt. In a wave trough the eye can be below mean sea level, so count from 4 m under it.
+    alt: Math.exp(lerp(Math.log(a.alt + 4), Math.log(b.alt + 4), t)) - 4,
     heading: lerpAngle(a.heading, b.heading, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t), fov: lerp(a.fov, b.fov, t),
   };
 }
 
 export interface Parts {
-  world: World; boat: Boat; float: Buoy; evening: Evening; answer: Answer; reveal: Reveal;
-  judge: Track; planned: Track; app: Track; half: Track; lead: Track; few: FewRuns; glow: Glow; strips: Strips;
-  boatLight: Beacon; lastSeen: Beacon; lamp: Beacon; appLight: Beacon; buoy: Beacon;
+  world: World; boat: Boat; float: Buoy; daylight: Daylight; answer: Answer; reveal: Reveal;
+  /** The visitor's route, the part of it still to come, and the app's route. Only the second is ever drawn as a line. */
+  judge: Track; planned: Track; app: Track; glow: Glow; strips: Strips;
 }
 
 /** What the page (text, sound) needs to know each frame. */
@@ -48,29 +51,30 @@ export interface Status {
 
 /** The three shots of the opening start at these seconds. */
 export const SHOTS = [0, 3, 6] as const;
-/** The way your boat points: the low Sun stands off its port bow. */
-const BOW = 285 * RAD;
-/** The way every view from above faces: the drift runs from left to right, with the Sun from the side. */
-const LOOK = -22 * RAD;
-const SEARCH_ALT = 25_000;
-const RISE_S = 5.4;
-/** Height of the Sun, degrees: opening and search, the empty can, everything from above, the end. */
-const SUN = { search: 5.4, dead: -1.2, above: 13, end: 6.2 };
+/** The way your boat points: the low Sun stands off its port bow, 37 degrees left of the way ahead. */
+const BOW = 149 * RAD;
+/** The way the view over your own search faces. */
+const LOOK = 58 * RAD;
+/** The way the first view over the drift faces: a little east of north, so that the drift runs from left to right. */
+const LOOK_DRIFT = 8 * RAD;
+const RISE_S = 4.6;
+/** Vertical field of view from above: a longer lens, 48 degrees across on a wide screen. */
+const LENS = 28.2;
+/** Height of the Sun, degrees: opening and search, the empty can, the buoy. */
+const SUN = { search: 5.4, dead: 7.5, end: 3.2 };
 
 /** Heights against seconds. Slow while the boat can still be seen as a boat, then a steady gain, then a soft stop. */
 const lift = (keys: readonly (readonly [number, number])[]): ((t: number) => number) => curve(keys.map(([t, m]) => [t, Math.log(m)]));
-const riseAlt = lift([[0, 1.9], [1.0, 3.2], [2.3, 14], [3.3, 130], [4.2, 1_900], [4.9, 12_000], [RISE_S + 0.3, SEARCH_ALT]]);
+const riseAlt = lift([[0, 1.9], [0.8, 3.4], [1.6, 16], [2.3, 130], [2.9, 1_000], [3.35, 5_500], [3.8, 13_500], [RISE_S + 0.5, 21_000]]);
+/** Between these heights, m, the picture passes from the sea close by to the view from above. */
+const HANDOVER = [3_000, 9_500] as const;
 
-/** The missing boat's day: hours adrift against seconds. The night takes under three seconds. */
-const LOST = { dusk: 1.7, day: 12.3, push: 12.4, end: 14.0 } as const;
-const lostHours = curve([[0, 0], [1.6, 0.28], [3.1, 1.45], [5.9, 11.1], [7.5, 12.7], [10.9, 22.6], [LOST.day, 24]]);
-const DIVE_S = 3.5;
-
-/** Where the diesel can stands on the page while the app searches: shares of the page, from the bottom left. */
-export function canPlace(aspect: number): { x: number; y: number; w: number; h: number } {
-  const h = aspect < 1 ? 0.09 : 0.17;
-  return { x: aspect < 1 ? 0.05 : 0.036, y: aspect < 1 ? 0.64 : 0.575, w: (h * 0.86) / aspect, h };
-}
+/** The missing boat's day: hours adrift against seconds. Sunrise, noon, sunset, then five seconds and more of night. */
+const LOST = { end: 15.0, night: 9.3 } as const;
+const lostHours = curve([[0, 1.0], [2.5, 1.5], [4.3, 6.1], [5.9, 8.4], [7.3, 12.7], [8.4, 13.4], [9.3, 14.7], [13.1, 24], [15, 24]]);
+const DIVE_S = 5.0;
+/** The fall, as shares of the height it starts from in the first half, then metres. */
+const fall = (from: number): ((t: number) => number) => lift([[0, from], [1.3, from * 0.78], [2.3, from * 0.42], [3.0, 3_800], [3.5, 520], [4.2, 18], [DIVE_S, 1.2]]);
 
 const aspect = (w: World): number => w.camera.aspect;
 
@@ -98,21 +102,15 @@ export class Story {
   private camWater = 0;
   private engine = 1;
   private fadeTo: (() => void) | null = null;
+  /** How far the view from above was turned to put the lamp where the boat's lamp stood, radians. */
+  private readonly turned = { heading: 0, pitch: 0 };
   private fadeT = 0;
   /** What the search view is centred on, km. It follows the route when it nears the edge of the screen. */
   private pan: Pt = [0, 0];
-  private readonly lostStart: number;
-  private readonly flare: THREE.Vector4;
-
   constructor(private readonly p: Parts) {
     p.app.set(p.answer.plan);
-    p.lead.set(p.answer.drift);
     p.boat.heading = BOW;
-    (p.buoy.u.uAt.value as THREE.Vector2).set(...p.answer.truth);
     [p.float.x, p.float.y] = p.answer.truth;
-    // The missing boat's day ends at the hour of the search, so it begins exactly 24 hours before it.
-    this.lostStart = p.evening.date(SUN.search - 1).getTime() - 24 * 3.6e6;
-    this.flare = p.world.grade.final.u.uFlare.value as THREE.Vector4;
     this.cam = this.from = { x: 0, y: 0, alt: 2, heading: BOW, pitch: 0, roll: 0, fov: 50 };
   }
 
@@ -142,6 +140,8 @@ export class Story {
   }
 
   get boatAt(): { x: number; y: number } { return this.p.boat; }
+  /** When the page asks where you would look. */
+  get asksAt(): number { return this.p.reveal.at.ask; }
 
   skip(): void {
     if (this.phase === 'end') return;
@@ -153,7 +153,7 @@ export class Story {
         this.mine = judge(this.path, this.p.answer.truth);
       }
       this.engine = 0;
-      this.go('above');
+      this.go('above', DISSOLVE_S);
     });
   }
 
@@ -179,15 +179,20 @@ export class Story {
     this.fadeT = 0;
   }
 
-  private go(phase: Phase): void {
+  /** Starts a phase, `t` seconds in. */
+  private go(phase: Phase, t = 0): void {
     this.from = this.cam;
+    const cameFrom = this.phase;
     this.phase = phase;
-    this.t = 0;
+    this.t = t;
     const { boat } = this.p;
-    boat.missing = phase === 'lost';
-    boat.away = phase === 'above' || phase === 'dive' || phase === 'end';
-    if (phase === 'lost') [boat.x, boat.y, boat.heading] = [0.4, 0.2, 205 * RAD];
+    // Through the match cut the missing boat is still in the picture.
+    const still = phase === 'above' && cameFrom === 'lost' && t < DISSOLVE_S;
+    boat.missing = phase === 'lost' || still;
+    boat.away = !still && (phase === 'above' || phase === 'dive' || phase === 'end');
+    if (phase === 'lost') [boat.x, boat.y, boat.heading] = [0, 0, 82 * RAD];
     if (phase === 'dead') boat.heading = BOW;
+    if (phase === 'above') this.turned.heading = this.turned.pitch = 0;
   }
 
   private setPath(pts: RoutePt[]): void {
@@ -201,7 +206,7 @@ export class Story {
   status(): Status {
     return {
       phase: this.phase, t: this.t, fuelKm: TANK_KM - this.run, plannedKm: this.plannedKm, beat: this.beat, alt: this.cam.alt,
-      engine: this.engine, boatPitch: this.p.boat.pose.pitch, hours: this.phase === 'lost' ? lostHours(this.t) : 0,
+      engine: this.engine, boatPitch: this.p.boat.pose.pitch, hours: this.phase === 'lost' ? lostHours(this.t) : this.phase === 'above' && this.p.boat.u.uPaint.value > 0 ? this.p.answer.hours : 0,
       buoyLit: (this.beat?.marker ?? 0) > 0, mine: this.mine, skipped: this.skipped, own: this.own, sunAlt: this.p.world.sunAlt, dt: this.dt,
     };
   }
@@ -212,15 +217,14 @@ export class Story {
   }
 
   private date(): Date {
-    const { evening } = this.p;
+    const { daylight, answer } = this.p;
     switch (this.phase) {
-      case 'lost': return new Date(this.lostStart + lostHours(this.t) * 3.6e6);
-      case 'dead': return evening.date(SUN.dead - 0.16 * this.t);
-      case 'above': return evening.date(SUN.above);
-      case 'dive': return evening.date(lerp(SUN.above, SUN.end, ease(this.t / DIVE_S)));
-      case 'end': return evening.date(SUN.end - 0.004 * Math.min(this.t, 200));
-      case 'opening': return evening.date(SUN.search);
-      default: return evening.date(lerp(SUN.search, 9, smooth(Math.log(300), Math.log(9_000), Math.log(this.cam.alt))));
+      case 'lost': return daylight.adrift(lostHours(this.t), answer.hours);
+      case 'above': return daylight.adrift(answer.hours, answer.hours);
+      case 'dead': return daylight.morning(SUN.dead + 0.05 * this.t);
+      case 'dive': return daylight.morning(lerp(-1.2, SUN.end, ease(this.t / DIVE_S)));
+      case 'end': return daylight.morning(SUN.end + 0.012 * Math.min(this.t, 200));
+      default: return daylight.morning(SUN.search);
     }
   }
 
@@ -242,38 +246,53 @@ export class Story {
 
     // On to the next shot.
     if (this.phase === 'rise' && this.t >= RISE_S) this.go('run');
-    if (this.phase === 'dead' && this.t >= 5.0) this.go(this.own ? 'above' : 'lost');
+    if (this.phase === 'dead' && this.t >= 5.0) this.own ? this.cut(() => this.go('above', DISSOLVE_S)) : this.go('lost');
     if (this.phase === 'lost' && this.t >= LOST.end) this.go('above');
     if (this.phase === 'above' && this.t >= this.p.reveal.at.dive) this.calm ? this.cut(() => this.go('end')) : this.go('dive');
     if (this.phase === 'dive' && this.t >= DIVE_S) this.go('end');
     this.sail(dt);
     if (this.phase === 'opening') boat.away = this.t < SHOTS[1];
+    if (this.phase === 'above' && this.t >= DISSOLVE_S) boat.away = true;
 
     boat.fuel = 1 - this.run / TANK_KM;
     boat.float(w.ocean, this.time);
     float.on = this.phase === 'dive' || this.phase === 'end';
     if (float.on) float.float(w.ocean, this.time, dt);
     this.cam = this.camera(dt);
-
+    // During the match cut two cameras run at once: on the boat, and far above it.
+    let [low, high, mix] = [this.cam, this.cam, this.phase === 'opening' || this.phase === 'dead' || this.phase === 'lost' || this.phase === 'end' ? 0 : smooth(Math.log(HANDOVER[0]), Math.log(HANDOVER[1]), Math.log(Math.max(this.cam.alt, 1)))];
+    if (this.phase === 'above' && this.t < DISSOLVE_S) {
+      low = this.lost(LOST.end + this.t, dt);
+      this.pin(this.cam, this.lampAt(low));
+      high = this.cam;
+      mix = this.beat!.open;
+    }
     if (!draw) return;
-    this.p.evening.set(this.date(), this.cam);
+    this.p.daylight.set(this.date(), low);
     w.fade = 1 - ease(this.fadeT);
-    this.openSky();
-    const v: View = this.cam;
-    w.look(v);
+    const light = this.light();
+    const shot: Shot = { low, high, light, mix, points: this.points(mix) };
     this.marks();
-    this.lampFlare();
     this.p.strips.update(w.renderer);
-    w.render(v, this.time);
+    // Leaves the camera on the picture that shows, which is what the page's words are placed by.
+    w.render(shot, this.time);
+    w.look(this.cam);
+  }
+
+  /** One frame with everything in it, near and far, to get every shader ready and to time the graphics card. */
+  trial(): Shot {
+    const dark = (): Point => ({ x: 0.5, y: 0.5, gain: 0.001, size: 1 });
+    const low: Cam = { x: 0, y: 0, alt: 2, heading: BOW, pitch: -0.1, roll: 0, fov: 54 };
+    return { low, high: this.overOwn([0, 0], 41, 0), light: { ...this.light(), glow: 0.5, lampI: 0.5 }, mix: 0.5, points: [dark(), dark()] };
   }
 
   /** Moves the boat along its route. */
   private sail(dt: number): void {
     const { boat, judge: track } = this.p;
-    const moving = this.phase === 'plan' || this.phase === 'run' || (this.phase === 'rise' && this.t > 3.7);
+    const moving = this.phase === 'plan' || this.phase === 'run' || (this.phase === 'rise' && this.t > 2.6);
     const left = this.plannedKm - this.run;
     if (moving && left > 0) {
-      const cruise = this.own ? 12 : 15.5;
+      const cruise = this.own ? 12 : 16.5;
       const want = this.phase === 'rise' ? cruise * 0.8 : Math.min(cruise, this.plannedKm >= TANK_KM - 1e-3 ? cruise : left * 3 + 0.0006);
       this.speed += (want - this.speed) * clamp(dt * 3);
       this.run = Math.min(this.plannedKm, this.run + this.speed * dt);
@@ -297,7 +316,8 @@ export class Story {
       const mps = 1 / (this.p.answer.hours * 3600);
       boat.x += tx * mps * dt;
       boat.y += ty * mps * dt;
-      boat.heading += 7.5 * RAD * dt;
+      // The camera goes round from the sunrise side to the sunset side. The boat turns with it, a little slower.
+      boat.heading = (this.round(this.t) - lerp(56, 100, smooth(0, 11, this.t))) * RAD;
     }
     // The engine coughs on the last drops, catches once, and stops.
     if (this.phase === 'dead') this.engine = this.t < 0.95 ? (Math.sin(this.t * 21) > 0.1 ? 0.75 : 0.1) : 0;
@@ -377,7 +397,7 @@ export class Story {
       case 'opening': {
         if (t < SHOTS[1]) {
           // Low over open water, moving forward, the Sun just left of the way ahead.
-          const heading = 259 * RAD;
+          const heading = 122.5 * RAD;
           const go = (this.calm ? 0 : 7.5 * t + 0.5 * t * t) / 1000;
           const [x, y] = [0.9 + Math.sin(heading) * go, 0.55 + Math.cos(heading) * go];
           return { x, y, alt: this.water(x, y, dt, 2.2) + 1.15, heading: heading + 0.01 * t, pitch: -3.4 * RAD, roll: 0.012 * Math.sin(t * 1.3), fov: 52 };
@@ -387,16 +407,21 @@ export class Story {
       case 'rise': {
         // Straight up and back, with the boat in the middle of the picture all the way.
         const la = riseAlt(t);
-        const d = smooth(Math.log(12), Math.log(16_000), la);
-        const h = lerpAngle(BOW, LOOK, smooth(1.2, RISE_S, t));
-        const cam = this.overAt([boat.x * (1 - d), boat.y * (1 - d)], Math.exp(la), h, lerp(19, 52, d), lerp(52, 45, d), lerp(8, 0, d));
-        return between(this.from, cam, smooth(0.1, 2.0, t));
+        const d = smooth(Math.log(12), Math.log(900), la);
+        const h = lerpAngle(BOW, LOOK, smooth(1.2, RISE_S - 0.2, t));
+        const end = this.overOwn([0, 0], 41, 0);
+        // The horizon stays in the picture until the first clouds and the searched water take over.
+        const cam = this.overAt([boat.x * (1 - d), boat.y * (1 - d)], Math.exp(la), h, 19, lerp(52, 42, d), 8);
+        const c = between(this.from, cam, smooth(0.1, 1.6, t));
+        // By the time the clouds come into view the camera looks down on them.
+        const k = smooth(2.75, 3.9, t);
+        return { ...between(c, end, smooth(3.3, RISE_S, t)), pitch: lerp(c.pitch, end.pitch, k), fov: lerp(c.fov, end.fov, k) };
       }
       case 'run': case 'plan': {
         const at: Pt = this.own ? this.pan : [0, 0];
-        const glide = this.calm ? 0 : t;
-        const cam = this.over(at, this.own ? 62 : 45 - 0.25 * glide, LOOK + 0.010 * glide, 52 + 0.35 * glide, 45, 0.02);
-        return this.phase === 'run' && this.from.alt > 2000 ? between(this.from, cam, smooth(0, 1.6, t)) : cam;
+        const glide = this.calm ? 0 : t + (this.phase === 'run' ? RISE_S : 0);
+        const cam = this.overOwn(at, this.own ? 66 : 41, this.own ? 0 : glide);
+        return this.phase === 'run' && this.from.alt > 2000 && !this.own ? between(this.overOwn(at, 41, RISE_S), cam, 1) : cam;
       }
       case 'dead': {
         const up = this.calm ? 0 : smooth(1.7, 3.6, t);
@@ -409,28 +434,66 @@ export class Story {
     }
   }
 
-  /** One shot for the missing boat's whole day: round it at water level, from the sunset side to the dawn side. */
+  /** The view over your own search, `wide` km across. */
+  private overOwn(at: Pt, wide: number, t: number): Cam {
+    return this.over(at, wide, LOOK + 0.006 * t, 31 + 0.12 * t, LENS, 0.02, 1.5);
+  }
+
+  /** Bearing (degrees) along which the missing boat is seen: it starts on the sunrise side and ends past sunset. */
+  private round(t: number): number { return lerp(138, 222, smooth(1.2, 8.6, t) * (this.calm ? 0.6 : 1)) + 0.35 * Math.max(0, t - 8); }
+
+  /** One shot for the missing boat's whole day, round it at water level; then in the dark slowly towards its lamp. */
   private lost(t: number, dt: number): Cam {
     const { boat } = this.p;
-    const s = this.calm ? 0.5 : 1;
-    // Bearing the camera looks along. Sunset is at 247 degrees, sunrise at 114.
-    const look = lerp(228, 134, smooth(0.4, 8.2, t) * s) - 10 * smooth(7.4, 13, t) * s;
-    const r = lerp(9.4, 8.2, smooth(0, 11, t)) / 1000;
-    const x = boat.x - Math.sin(look * RAD) * r;
-    const y = boat.y - Math.cos(look * RAD) * r;
-    const wide: Cam = { x, y, alt: this.water(x, y, dt) + 0.78, heading: look * RAD - 7 * RAD, pitch: 1.6 * RAD, roll: 0.010 * Math.sin(this.time * 0.8), fov: 43 };
-    const push = this.calm ? 0 : ease(ramp(LOST.push - 0.5, LOST.end, t));
-    if (push <= 0) return wide;
-    // Into the lamp.
-    const l = new THREE.Vector3(...(BOAT_META.light as [number, number, number])).applyMatrix4(boat.place(new THREE.Vector3()));
-    const lx = boat.x + l.x / 1000;
-    const ly = boat.y - l.z / 1000;
-    const bearing = Math.atan2(lx - x, ly - y);
-    const near: Cam = { x: lx - Math.sin(bearing) * 0.00055, y: ly - Math.cos(bearing) * 0.00055, alt: l.y + 0.02, heading: bearing, pitch: -0.03, roll: 0, fov: 40 };
-    const c = between(wide, near, push);
-    // Turn to the lamp before arriving at it.
-    const aim = smooth(0, 0.45, push);
-    return { ...c, heading: lerpAngle(wide.heading, bearing, aim), pitch: lerp(wide.pitch, Math.atan2(l.y - c.alt, Math.hypot(lx - c.x, ly - c.y) * 1000), aim) };
+    const look = this.round(t) * RAD;
+    const push = this.calm ? 0 : smooth(LOST.night, LOST.end + 4, t);
+    const r = lerp(lerp(9.2, 7.8, smooth(0, 9, t)), 6.7, push) / 1000;
+    const x = boat.x - Math.sin(look) * r;
+    const y = boat.y - Math.cos(look) * r;
+    const cam: Cam = { x, y, alt: this.water(x, y, dt) + lerp(0.80, 1.05, smooth(6, 11, t)), heading: look - 1.5 * RAD, pitch: 1.0 * RAD, roll: 0.010 * Math.sin(this.time * 0.8), fov: 43 };
+    if (t < 6) return cam;
+    // Turned so that the lamp drifts towards the middle of the picture, a little right of it.
+    const l = this.lamp();
+    const [dx, dy] = [l.x - cam.x, l.y - cam.y];
+    const aim = smooth(6, LOST.end, t) * 0.75;
+    return { ...cam, heading: lerpAngle(cam.heading, Math.atan2(dx, dy) - 5.5 * RAD, aim), pitch: lerp(cam.pitch, Math.atan2(l.h - cam.alt, Math.hypot(dx, dy) * 1000) + 0.5 * RAD, aim) };
+  }
+
+  /** Where the missing boat's flame is: km east and north, metres up. */
+  private lamp(): { x: number; y: number; h: number } {
+    const { boat } = this.p;
+    boat.place(new THREE.Vector3());
+    const l = boat.u.uLampAt.value as THREE.Vector3;
+    return { x: boat.x + l.x / 1000, y: boat.y - l.z / 1000, h: l.y };
+  }
+
+  /** Where that flame stands in a picture taken by `cam`, -1..1. */
+  private lampAt(cam: Cam): THREE.Vector3 {
+    const { world: w } = this.p;
+    const l = this.lamp();
+    w.look(cam);
+    return w.place(l.x, l.y, l.h).project(w.camera);
+  }
+
+  /** Turns `cam` until the last seen point stands at `want` in its picture, and remembers by how much. */
+  private pin(cam: Cam, want: THREE.Vector3): void {
+    const { world: w } = this.p;
+    const [h0, p0] = [cam.heading, cam.pitch];
+    for (let i = 0; i < 5; i++) {
+      w.look(cam);
+      const q = w.place(0, 0).project(w.camera);
+      const e = w.camera.projectionMatrix.elements;
+      cam.heading += (q.x - want.x) / e[0];
+      cam.pitch += (q.y - want.y) / e[5];
+    }
+    this.turned.heading = cam.heading - h0;
+    this.turned.pitch = cam.pitch - p0;
+  }
+
+  /** Width (km) of the part of the glow that can be seen. */
+  private get glowKm(): number {
+    const { std } = this.p.glow.spread(24);
+    return 4.2 * Math.max(...std);
   }
 
   private above(t: number): Cam {
@@ -438,18 +501,28 @@ export class Story {
     const { at } = reveal;
     const P = answer.predicted;
     const D = Math.max(answer.legKm, 24);
-    const k = this.calm ? at.line : t;
-    const mid = smooth(at.drift, at.grown + 0.4, k);
-    const near = smooth(at.app - 0.6, at.app + 1.6, t);
-    const last = smooth(at.stop - 0.6, at.marker + 0.9, t);
-    const wide = lerp(lerp(lerp(D * 1.05, D * 1.72, mid) - 0.9 * Math.max(0, k - at.grown), D * 0.86, near), D * 0.52, last);
-    // While the app searches, the picture travels with its boat.
+    const k = this.calm ? at.glow : t;
+    const out = smooth(at.drift - 0.4, at.grown + 0.2, k);
+    const near = smooth(at.app - 1.6, at.app + 2.6, t);
+    const last = smooth(at.stop - 1.6, at.marker + 0.7, t);
+    const glide = Math.max(0, k - at.grown);
+    // Wide enough for the whole glow, which fills about 60% of the width, and slowly closer.
+    const full = this.glowKm * lerp(1.22, 1.10, smooth(at.grown - 0.6, at.app, k));
+    const wide = lerp(lerp(lerp(D * 0.46, full, out), D * 1.24, near), D * 0.50, last);
     const boat = this.wayPoint(reveal.beat(t).appKm);
-    let f: Pt = [P[0] * lerp(0.16, 0.54, mid), P[1] * lerp(0.16, 0.54, mid)];
-    f = [lerp(f[0], boat[0], near), lerp(f[1], boat[1], near)];
+    const mid = lerp(0.60, 0.80, smooth(at.grown - 0.6, at.app, k));
+    let f: Pt = [P[0] * lerp(0.02, mid, out), P[1] * lerp(0.02, mid, out)];
+    // Its boat starts low on the left; keep it above the words.
+    const ahead = lerp(0.34, 0.62, smooth(at.app + 1.5, at.stop, t));
+    f = [lerp(f[0], lerp(boat[0], P[0], ahead), near), lerp(f[1], lerp(boat[1], P[1], ahead), near)];
     f = [lerp(f[0], answer.truth[0], last), lerp(f[1], answer.truth[1], last)];
-    const down = lerp(lerp(lerp(27, 43, mid), 38, near), 44, last);
-    return this.over(f, wide, LOOK + lerp(-0.20, 0.0, mid) + 0.014 * Math.max(0, k - at.grown), down, 45, lerp(0.05, 0.02, near));
+    // While the app searches, the view turns towards the side the day comes from.
+    const turn = 44 * RAD * smooth(at.app - 0.5, at.marker + 1.5, t);
+    const down = lerp(lerp(lerp(17, 18.5, out), 19.5, near), 25, last);
+    const cam = this.over(f, wide, LOOK_DRIFT + turn + 0.010 * glide, down, LENS, lerp(0.02, 0.0, near), lerp(lerp(lerp(0, 2.4, out), 4.6, near), 0, last));
+    // Let go of the lamp's place in the picture slowly, once it moves.
+    const hold = t < DISSOLVE_S ? 0 : 1 - smooth(DISSOLVE_S, at.grown - 1, t);
+    return { ...cam, heading: cam.heading + this.turned.heading * hold, pitch: cam.pitch + this.turned.pitch * hold };
   }
 
   /** Where the app's boat is, averaged over the last few km so that its turns do not shake the picture. */
@@ -463,187 +536,121 @@ export class Story {
     return [x, y];
   }
 
-  /** One falling move from the sky to the water at the real position. */
+  /** One falling move from the sky to the water at the real position, turning towards the sunrise. */
   private dive(t: number, dt: number): Cam {
     const { truth } = this.p.answer;
-    const k = ramp(0, DIVE_S, t);
-    const la = lerp(Math.log(this.from.alt), Math.log(1.2), 1 - (1 - k) ** 1.7 * (1 + 0.7 * k));
-    const s = smooth(Math.log(9_000), Math.log(4), la);
+    const la = fall(this.from.alt)(t);
     const end = this.beside(t, dt);
-    const down = lerp(-this.from.pitch / RAD, 15, s);
-    const cam = this.overAt(truth, Math.exp(la), lerpAngle(this.from.heading, end.heading, smooth(0.1, 0.95, k)), down, lerp(45, end.fov, s), lerp(0, 9, s));
+    // First it looks up: the horizon comes into the picture from high above, and the day with it. Then it falls.
+    const look = smooth(0, 1.7, t);
+    const cam = this.overAt(truth, Math.exp(la), lerpAngle(this.from.heading, end.heading, smooth(0.0, 2.6, t)), lerp(-this.from.pitch / RAD, 14.5, look), lerp(LENS, end.fov, smooth(0.4, 3.6, t)), lerp(0, 4.5, look));
     return between(cam, end, smooth(Math.log(60), Math.log(1.5), la));
   }
 
-  /** On the water, an arm's length or two from the buoy. */
+  /** On the water, a few metres from the buoy, moving in slowly. The Sun comes up behind it to the right. */
   private beside(t: number, dt: number): Cam {
     const { truth } = this.p.answer;
-    const look = (216 + (this.calm ? 0 : 0.55 * Math.min(t, 40))) * RAD;
-    const r = 1.95 / 1000;
+    const k = this.calm ? 6 : t;
+    const look = (95 + 0.30 * Math.min(k, 40)) * RAD;
+    const r = lerp(3.1, 1.75, smooth(DIVE_S - 0.5, DIVE_S + 14, k)) / 1000;
     const x = truth[0] - Math.sin(look) * r;
     const y = truth[1] - Math.cos(look) * r;
-    return { x, y, alt: this.water(x, y, dt, 3, look) + 0.52, heading: look - 13 * RAD, pitch: -3.5 * RAD, roll: 0, fov: 44 };
+    return { x, y, alt: this.water(x, y, dt, 3, look) + lerp(0.62, 0.46, smooth(DIVE_S, DIVE_S + 14, k)), heading: look - 6.5 * RAD, pitch: -3.6 * RAD, roll: 0, fov: 40 };
   }
 
-  // ------------------------------------------------------------ what is drawn on the water
-  /** Thins the clouds over the stretch of sea that the story is about. */
-  private openSky(): void {
-    const { world: w, answer } = this.p;
+  // ------------------------------------------------------------ what lies on the water
+  /** Everything that gives light in the view from above. */
+  private light(): AboveLight {
+    const { answer, glow, reveal, world: w, strips } = this.p;
     const b = this.beat;
-    if (b) w.sat.gap([0, 0], answer.predicted, answer.legKm * 0.16, answer.legKm * 0.62, 0.10);
-    else w.sat.gap(this.pan, this.pan, 9, 27, 0.15);
-  }
-
-  /** The missing boat's lamp, from filling the picture to a point of light far below. */
-  private lampFlare(): void {
-    const { world: w, boat } = this.p;
-    this.flare.w = 0;
-    const put = (p: THREE.Vector3, r: number, gain: number): void => { this.flare.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, r, gain); };
-    if (this.phase === 'lost') {
-      const k = ease(ramp(LOST.push, LOST.end, this.t));
-      if (k <= 0) return;
-      boat.place(w.place(boat.x, boat.y));
-      put((boat.u.uLampAt.value as THREE.Vector3).clone().project(w.camera), 0.014 * (190 ** k), 3.4 * smooth(0, 0.35, k));
-    } else if (this.phase === 'above' && this.t < 1.2) {
-      const k = this.beat!.open;
-      put(w.place(0, 0).project(w.camera), 2.66 * (0.005 ** k), 3.4 * (1 - smooth(0.8, 1, k)));
-    }
-  }
-
-  /** Brightness and visibility of everything drawn on the water. */
-  private marks(): void {
-    const p = this.p;
-    const w = p.world;
-    const { alt } = this.cam;
-    const b = this.beat;
+    const { at } = reveal;
     const t = this.phase === 'above' ? this.t : 1e3;
-    const sky = this.phase !== 'end' && this.phase !== 'lost' && this.phase !== 'opening' && this.phase !== 'dead';
-    // Everything steps back for the one light that matters.
-    const dim = b && this.phase === 'above' ? lerp(1, 0.36, b.dim) : 1;
-    w.exposure *= dim;
-    const g = 1 / w.exposure;
-    const high = sky ? smooth(1_500, 9_000, alt) : 0;
-    const px = w.renderHeight / 1080;
-    for (const m of [p.judge, p.planned, p.app, p.half, p.lead, p.few, p.boatLight, p.lastSeen, p.lamp, p.appLight, p.buoy]) m.u.uLift.value = 0.4 + alt * 0.0016;
-
-    // The visitor's own search. Once the answer begins it steps back and goes.
-    const yours = b ? 0.30 * (1 - smooth(p.reveal.at.ask, p.reveal.at.app + 1, t)) : 1;
-    p.judge.mesh.visible = this.path.length > 1 && high > 0 && yours > 0;
-    p.judge.u.uTo.value = this.run;
-    p.judge.u.uAlpha.value = p.planned.u.uAlpha.value = high * Math.min(1, yours * 2);
-    p.judge.u.uGain.value = g * 1.3 * yours * dim;
-    p.judge.u.uWidth.value = (b ? 1.6 : 2.6) * px;
-    p.planned.mesh.visible = this.phase === 'plan' && this.path.length > 1;
-    p.planned.u.uFrom.value = this.run;
-    p.planned.u.uTo.value = this.plannedKm;
-    p.planned.u.uGain.value = g * 0.8;
-    p.planned.u.uWidth.value = 1.9 * px;
-
-    // The runs, as one glow in the water.
-    const step = b ? (b.hour / p.answer.hours) * 24 : 0;
-    const glowAt = w.seaU.uGlowAt.value as THREE.Vector4;
-    glowAt.w = 0;
-    if (b && b.glow > 0 && high > 0) {
-      p.glow.update(w.renderer, Math.max(step, 0.4));
-      const { x, y, half } = p.glow.at;
-      const [sx, sy] = p.glow.spread(step).std;
-      const thin = (8 / Math.max(8, Math.sqrt(sx * sy))) ** 0.35;
-      glowAt.set((x - this.cam.x) * 1000, -(y - this.cam.y) * 1000, 1 / (2000 * half), g * 0.62 * b.glow * thin * dim * high * lerp(1, 0.5, smooth(p.reveal.at.app - 0.4, p.reveal.at.app + 1.4, t)));
-    }
-    p.few.group.visible = !!b && b.glow > 0 && this.phase === 'above' && t < p.reveal.at.grown + 1.6;
-    if (p.few.group.visible) {
-      p.few.u.uStep.value = step;
-      p.few.u.uJoin.value = 1;
-      p.few.u.uWidth.value = 1.1 * px;
-      p.few.u.uSize.value = 1;
-      p.few.u.uGain.value = g * 0.7 * (1 - smooth(p.reveal.at.grown - 0.8, p.reveal.at.grown + 1.2, t));
-      p.few.u.uTrace.value = 0.30;
-    }
-    p.half.mesh.visible = !!b && b.line > 0 && high > 0;
+    const P = answer.predicted;
+    const flicker = 1 + 0.05 * Math.sin(this.time * 9.1) + 0.04 * Math.sin(this.time * 23.7);
+    const own = b ? 0 : 1;
+    let [strength, lampI, lamp]: [number, number, Pt] = [0, 0, [0, 0]];
     if (b) {
-      p.half.u.uTo.value = p.half.length * b.line;
-      p.half.u.uGain.value = g * 0.85 * dim;
-      p.half.u.uAlpha.value = 0.62 * high * (b.app === 'waiting' ? 1 : 0.6);
-      p.half.u.uWidth.value = 1.7 * px;
+      const step = (b.hour / answer.hours) * 24;
+      if (b.glow > 0) {
+        glow.update(w.renderer, Math.max(step, 0.4));
+        const u = w.above.u;
+        u.uDrift.value = glow.rt.texture;
+        (u.uDriftAt.value as THREE.Vector4).set(glow.at.x, glow.at.y, 1 / (2 * glow.at.half), 1);
+      }
+      // Two lights on the water at once would fight: the glow steps back while the app works, and again for the find.
+      strength = b.glow * lerp(1.35, 1, smooth(at.drift + 1, at.grown, t)) * lerp(1, 0.55, smooth(at.app - 0.4, at.app + 3, t)) * lerp(1, 0.6, b.marker);
+      lamp = b.marker > 0 ? answer.truth : this.leadAt(b.hour);
+      lampI = flicker * (b.marker > 0 ? 1.15 * b.marker : b.light);
     }
-
-    // The missing boat's light, and the way it came.
-    p.lamp.mesh.visible = p.lead.mesh.visible = !!b && this.phase === 'above' && b.light > 0;
-    if (b && p.lamp.mesh.visible) {
-      (p.lamp.u.uAt.value as THREE.Vector2).set(...this.leadAt(b.hour));
-      p.lamp.u.uSize.value = 190 * px;
-      p.lamp.u.uGain.value = g * 3.4 * b.light * smooth(0.6, 1, b.open);
-      p.lead.u.uTo.value = p.lead.length * (b.hour / p.answer.hours);
-      p.lead.u.uGain.value = g * 0.8;
-      p.lead.u.uAlpha.value = 0.5 * b.light;
-      p.lead.u.uWidth.value = 1.7 * px;
-    }
-
-    // The app's boat and its strip.
-    p.app.mesh.visible = !!b && b.appKm > 0 && high > 0;
-    p.appLight.mesh.visible = !!b && b.app !== 'waiting' && this.phase === 'above';
-    if (b) {
-      p.app.u.uTo.value = b.appKm;
-      p.app.u.uGain.value = g * 1.5 * dim;
-      p.app.u.uAlpha.value = high;
-      p.app.u.uWidth.value = 2.6 * px;
-      const a = p.app.at(b.appKm);
-      (p.appLight.u.uAt.value as THREE.Vector2).set(a.x, a.y);
-      p.appLight.u.uSize.value = 76 * px;
-      p.appLight.u.uGain.value = g * 2.6 * dim;
-    }
-
-    // The app's diesel, going down with its km.
-    const { at } = p.reveal;
-    const show = b && this.phase === 'above' && !this.calm ? smooth(at.app - 0.5, at.app + 0.2, t) * (1 - smooth(at.marker - 0.4, at.marker - 0.05, t)) : 0;
-    w.inset = null;
-    if (b && show > 0) {
-      p.boat.can.set(1 - b.appKm / TANK_KM, show, 1.5);
-      w.inset = { scene: p.boat.can.scene, camera: p.boat.can.camera, ...canPlace(aspect(w)) };
-    }
-
-    const chart = w.seaU.uChartAt.value as THREE.Vector4;
-    chart.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), high * g * dim);
-    (w.seaU.uStripA.value as THREE.Vector3).set(0.055, 0.085, 0.10).multiplyScalar(yours);
-    (w.seaU.uStripB.value as THREE.Vector3).set(0.10, 0.20, 0.21);
-
-    p.boatLight.mesh.visible = !b && high > 0;
-    (p.boatLight.u.uAt.value as THREE.Vector2).set(p.boat.x, p.boat.y);
-    p.boatLight.u.uSize.value = 70 * px;
-    p.boatLight.u.uGain.value = g * high * 2.6;
-    p.lastSeen.mesh.visible = high > 0 && (!b || (this.phase === 'above' && b.app === 'waiting'));
-    p.lastSeen.u.uSize.value = 56 * px;
-    p.lastSeen.u.uGain.value = g * high * (b ? 0.8 * smooth(0.9, 1.6, t) : 1.2);
-    p.lastSeen.u.uRing.value = b ? 0 : (this.time * 0.42) % 1;
-    p.buoy.mesh.visible = !!b && b.marker > 0 && alt > 40 && this.phase !== 'end';
-    if (p.buoy.mesh.visible) {
-      const q = this.phase === 'dive' ? 3 : t - at.marker;
-      p.buoy.u.uSize.value = 260 * px;
-      p.buoy.u.uGain.value = g * 5.0 * b!.marker * (1 + 1.6 * Math.exp(-Math.max(q, 0) * 1.8)) * smooth(40, 900, alt);
-      p.buoy.u.uRing.value = q < 0 || this.phase === 'dive' ? 0 : (q * 0.45) % 1;
-    }
-    // One warm light in the film, and it is the missing boat's.
-    p.boat.u.uLamp.value = this.phase === 'lost' ? (g / dim) * lerp(0.55, 0.85, smooth(4, -3, w.sunAlt)) * (1 - 0.6 * smooth(12, 40, w.sunAlt)) : 0;
+    // The searched water: where it is, and how much of it shows.
+    [strips.centre[0], strips.centre[1]] = b ? [P[0] / 2, P[1] / 2] : this.pan;
+    strips.to[0] = b ? 0 : this.run;
+    strips.to[1] = b ? b.appKm : 0;
+    w.above.u.uSearched.value = strips.rt.texture;
+    (w.above.u.uSearchedAt.value as THREE.Vector3).set(...strips.centre, 1 / 220);
+    // The Sun is up when you leave the water, and falls behind you as you turn; it comes up again for the last dive.
+    const rising = this.phase === 'dive' ? this.t / DIVE_S : 0;
+    const leaving = this.phase === 'rise' ? 1 - smooth(3.0, RISE_S, this.t) : 0;
+    return {
+      glow: strength, lamp, lampI, boat: [0, 0], boatI: 0, own, pool: this.pan, cut: [1, 1],
+      dawn: b ? lerp(b.dawn, 0.95, smooth(0, 0.5, rising)) : lerp(0.34, 0.75, leaving), sunrise: b ? smooth(0.0, 0.42, rising) : leaving * 0.4,
+      gap: b ? [0, 0, ...P] : [...this.pan, ...this.pan], gapSize: b ? [answer.legKm * 0.15, answer.legKm * 0.40] : [13, 27],
+    };
   }
 
-  /** A stretch of sea as long as a round number of km, square to the view. Only while the app searches. */
-  scaleBar(): { from: Pt; to: Pt; km: number } | null {
+  /** The two single lights as points on the picture: the missing boat's, and the search boat's. */
+  private points(mix: number): [Point, Point] {
+    const { world: w, boat, answer } = this.p;
+    const off = (): Point => ({ x: 0, y: 0, gain: 0, size: 1 });
+    const out: [Point, Point] = [off(), off()];
     const b = this.beat;
-    const { world: w } = this.p;
-    if (!b || this.phase !== 'above' || b.app !== 'running') return null;
-    const el = w.renderer.domElement;
-    const end = w.pick(1 - 2 * Math.max(0.045, 22 / el.clientWidth), -0.62);
-    if (!end) return null;
-    const km = 10;
-    const h = this.cam.heading;
-    return { from: [end[0] - km * Math.cos(h), end[1] + km * Math.sin(h)], to: end, km };
+    const put = (i: 0 | 1, x: number, y: number, h: number, gain: number, size = 1): void => {
+      const q = w.place(x, y, h).project(w.camera);
+      if (q.z < 1 && gain > 0) out[i] = { x: q.x * 0.5 + 0.5, y: q.y * 0.5 + 0.5, gain, size };
+    };
+    const flicker = 1 + 0.05 * Math.sin(this.time * 9.1) + 0.04 * Math.sin(this.time * 23.7);
+    const night = smooth(1.5, -5, w.sunAlt);
+    if (this.phase === 'lost') {
+      const l = this.lamp();
+      w.look(this.cam);
+      put(0, l.x, l.y, l.h, 0.50 * night * flicker, 1.5);
+    } else if (this.phase === 'above' && b) {
+      w.look(this.cam);
+      if (b.marker > 0) put(0, ...answer.truth, 0, 1.15 * b.marker * flicker, 1);
+      else if (b.light > 0) put(0, ...this.leadAt(b.hour), 0, lerp(0.50, 1, b.open) * b.light * flicker, lerp(1.5, 1, b.open));
+      if (b.app !== 'waiting') { const a = this.p.app.at(b.appKm); put(1, a.x, a.y, 0, smooth(0, 0.6, this.t - this.p.reveal.at.app)); }
+    } else if (this.phase === 'dive') {
+      w.look(this.cam);
+      put(0, ...answer.truth, 0, 1.15 * smooth(120, 1_600, this.cam.alt) * flicker, 1);
+      const a = this.p.app.at(b!.appKm);
+      put(1, a.x, a.y, 0, smooth(1_500, 9_000, this.cam.alt));
+    } else if (this.phase === 'rise' || this.phase === 'run' || this.phase === 'plan') {
+      // Your boat, once it is too small to be seen as a boat.
+      w.look(this.cam);
+      put(1, boat.x, boat.y, 0, smooth(180, 900, this.cam.alt) * lerp(0.7, 1.1, mix));
+    }
+    return out;
   }
 
-  /** Where the predicted path is after `h` hours, km. */
-  leadAt(h: number): Pt {
+  /** The line the visitor has drawn and not yet sailed, and the flame on the missing boat. */
+  private marks(): void {
+    const { planned, world: w, boat } = this.p;
+    planned.mesh.visible = this.phase === 'plan' && this.path.length > 1;
+    planned.u.uLift.value = 60;
+    planned.u.uFrom.value = this.run;
+    planned.u.uTo.value = this.plannedKm;
+    planned.u.uGain.value = 0.10;
+    planned.u.uWidth.value = (1.8 * w.renderHeight) / 1080;
+    // Lit from dusk on, and drawn for the exposure of the hour.
+    const on = this.phase === 'lost' || (this.phase === 'above' && this.t < DISSOLVE_S);
+    boat.u.uLamp.value = on ? (0.62 / w.exposure) * smooth(1.5, -5, w.sunAlt) * (1 + 0.05 * Math.sin(this.time * 9.1) + 0.04 * Math.sin(this.time * 23.7)) : 0;
+  }
+
+  /** The missing boat's place after some hours, along the model's best path. */
+  private leadAt(hour: number): Pt {
     const d = this.p.answer.drift;
-    const k = clamp(h / this.p.answer.hours) * (d.length - 1);
-    const i = Math.min(d.length - 2, Math.floor(k));
-    return [lerp(d[i][0], d[i + 1][0], k - i), lerp(d[i][1], d[i + 1][1], k - i)];
+    const f = clamp((hour / this.p.answer.hours) * (d.length - 1), 0, d.length - 1 - 1e-6);
+    const i = Math.floor(f);
+    return [lerp(d[i][0], d[i + 1][0], f - i), lerp(d[i][1], d[i + 1][1], f - i)];
   }
 }
