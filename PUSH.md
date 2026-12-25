@@ -9,20 +9,19 @@ You run these yourself. No agent has pushed anything or logged in anywhere.
 
 ## 2. Look before you push
 
+The version to publish is the tag `safe-1`, commit `6a7bf49`. It was cloned into an empty folder, tested, built and opened at four screen sizes.
+
 ```
 cd ~/Projects/GenHacks/last-seen
-git status                 # must say: nothing to commit, working tree clean
-git log --oneline -8
+git log --oneline -1 safe-1      # must say: 6a7bf49 Sealed rounds: open an earlier round, ...
 ```
 
 ## 3. Push
 
-The work is on the branch `final-look`. The page is built from `main`.
+This publishes exactly `safe-1`. It does not matter which branch is open or whether work is going on: nothing in the folder changes, and nothing newer than the tag goes out.
 
 ```
-git switch main
-git merge --ff-only final-look
-git push -u origin main
+git push origin safe-1:refs/heads/main
 ```
 
 Git asks for a user name (`spectre-codes`) and a password. The password is a **personal access token**, not your GitHub password: https://github.com/settings/tokens, "Fine-grained", only this repo, permissions "Contents: read and write" and "Workflows: read and write" (the push contains a workflow file).
@@ -47,12 +46,12 @@ node scripts/open_build.mjs /tmp/public.png https://spectre-codes.github.io/last
 
 `#/sealed` reads `https://raw.githubusercontent.com/spectre-codes/last-seen-sealed/main/data/index.json`. Until the repo `last-seen-sealed` is public, with its files on the branch `main`, the page says "No live data" and shows no round. Nothing has to change here when it goes public. GitHub may serve an old copy for about 5 minutes.
 
-## 6. After a later change
+## 6. A later version
+
+Each version that may go public gets its own tag (`safe-2`, and so on), named in this file after all tests have passed on it. The command stays the same with the new tag:
 
 ```
-git switch main
-git merge --ff-only final-look
-git push
+git push origin safe-2:refs/heads/main
 ```
 
-If a push breaks the page, `git revert <commit>` and `git push` bring the last good one back.
+If a push breaks the page: in the Actions tab open the last good run of "Test, build and deploy" and press "Re-run all jobs". That puts the earlier version back without touching the code.
