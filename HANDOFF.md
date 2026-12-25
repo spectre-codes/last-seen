@@ -1,9 +1,9 @@
 # Handoff
 
-State of the project on 25 December 2026, at the end of Gate 2. Submissions close 27 December 2026, 03:00 Pakistan time.
+State of the project on 25 December 2026, during the graphics pass that follows Gate 2. Submissions close 27 December 2026, 03:00 Pakistan time.
 
-- The code described here is tag `gate-2` (`a8c1ce2`). This file is the only thing added after it.
-- Gate 2's direction is approved. **A graphics pass comes next, then Gate 3.** What the graphics pass covers has not been written down yet.
+- Gate 2 is tag `gate-2` (`a8c1ce2`). This file describes the code after the graphics pass on top of it.
+- The owner's message for this pass covers the reveal, Moon patches, night, jerks, camera speed and water. It also names `prompts/4_GRAPHICS_PASS.md`. **That file is not on this computer**, so nothing that only it describes has been done. Gate 3 comes after.
 - This clone shows nothing pushed yet. The repo owner pushes; no agent does, and `gh` is not used.
 - "The prompt file" below is `prompts/1_CLAUDE_CODE_BUILD.md`, one folder above this repo. Later messages from the owner override it.
 - Off limits: `validation/` and `last-seen-sealed/`, both next to this repo. The second belongs to another agent.
@@ -20,25 +20,27 @@ State of the project on 25 December 2026, at the end of Gate 2. Submissions clos
 | Notes dialog ("What is real here"), `CREDITS.md` | Written |
 | GitHub Actions workflow for Pages | Written, **never run** |
 
-**Checks at `gate-2`:** 16 of 16 unit tests, 8 of 8 browser tests. A fresh clone installs, tests, builds and opens with no errors. Waves are drawn 1.87 m high against 1.88 m in the forecast data.
+**Checks after the graphics pass:** 34 of 34 unit tests, 11 of 11 browser tests. Waves are drawn 1.87 m high against 1.88 m in the forecast data. The fresh-clone check (`scripts/clean_check.sh`) was last run at `gate-2`, not since.
 
 **Speed of the built page**, in a real Chrome 159 window on a Lenovo ThinkBook 14 G8 IAL (Core Ultra 7 255H, its built-in Intel graphics). The screen caps it at 60 fps.
 
-| Run | Median | Worst 1% | Longest frame |
+| Run at 1920x1080, automatic quality, on battery, after the graphics pass | Median | Worst 1% | Longest frame |
 |---|---:|---:|---:|
-| 1920x1080, automatic quality, whole story | 60 | 57 | 33 ms |
-| Same run, search and descent only (slowest part) | 60 | 50 | 33 ms |
-| 1280x720, low tier, CPU slowed 4x, opening | 60 | 60 | 17 ms |
-| 1280x720, low tier, CPU slowed 4x, climb | 60 | 56 | 33 ms |
+| Whole story | 60 | 50 | 33 ms |
+| Search and descent only | 60 | 53 | 33 ms |
+| Climb and answer only (now the slowest part) | 60 | 45 | 33 ms |
 
-- An earlier run, on older code from the dev server, had one 67 ms frame in the opening (worst 1%: 39 fps). It did not come back.
+- About a dozen single frames were dropped while the mist was on screen. One of two climb runs also had a 67 ms and a 50 ms frame there; they did not repeat.
+- The runs with the CPU slowed 4x have **not** been repeated since Gate 2.
 - These runs used the "Search around the last seen point" button, not a hand-drawn route.
 - The sea appears after 3.7 s on a simulated 10 Mbit/s, 40 ms connection (2.4 MB).
 - The slowed run is not a Dell result. The Dell has not been tested.
 
 ## 2. Not done
 
-- **Graphics pass**: section 4 lists what looks weak now.
+- **Graphics pass**: the owner's message is done. `prompts/4_GRAPHICS_PASS.md` is missing, see the top.
+- **The owner has not picked a telling** of the 24 hours: `?telling=clock` or `passes`. Clips of both are in `review/reveal-choice/`.
+- **The not-found story** (7810646) is covered by unit tests only. No page shows it until Gate 3.
 - **Gate 3**: buoys 7810887 and 7810646, and `#/proof`. There is no router yet.
 - **Gate 4**: sealed rounds, the globe of regions, the sealed alternatives side by side. The formats come from the other agent. `last-seen-sealed` now has a `SCHEMA.md`, which has not been read yet.
 - **Gate 5**: `#/search`, the card in English and Urdu, reopening a saved card with no internet.
@@ -50,7 +52,7 @@ State of the project on 25 December 2026, at the end of Gate 2. Submissions clos
 Gate 3 has to change these before another buoy will work:
 
 - `src/main.ts` imports `story-5501724.json` directly. Make others with `python3 scripts/build_story.py <id>`, which fetches from NOAA and Open-Meteo.
-- `src/story/story.ts`: `WEST` (284°) and `MOONWARD` (266°) are that evening's sunset and Moon directions. The climb's headings (252°, 290°), heights and framing suit a 77 km drift.
+- `src/story/story.ts`: `WEST` (284°) is that evening's sunset. `LOOK` (268°) is the one heading of the climb. Its heights scale with the length of the drift, but only 5501724 has been filmed.
 - `src/render/marks.ts`: the searched-water map is 220 km wide and centred on (20, 12) km, so it ends 90 to 130 km from the last seen point. A route can reach 120 km in any direction.
 
 ## 3. Decisions that differ from the prompt file
@@ -68,11 +70,14 @@ Gate 3 has to change these before another buoy will work:
 | Prompt file | Built | Why |
 |---|---|---|
 | Sun at the real place and time | That evening's sunset; sky positions are real for that evening | The 24 hours ended in early afternoon light |
+| Night | Blue hour: the Sun stops 3.6° below the horizon | Asked for: wood, rope, waves and the can must be readable |
 | (not covered) | Dusk holds still while 24 hours of drift play | One unbroken shot. The page says the scene was moved to sunset, but not this |
 | Gull height for the search | 50 km up, following the route | 120 km of route does not fit lower down |
 | Leaves a wake | A line and a lit strip from above; foam only near the boat | A wake is too small to see from 50 km |
 | Climb from the boat | Camera first returns to the boat as the diesel ends | The silence happens on the water |
-| Straight climb | Climbs, swings in front of the drift, rises into sunlight, drops to the buoy | Best of four versions; the others are `?shot=west`, `overhead`, `follow` |
+| Straight climb | One heading, slow near the boat, then almost still while the drift plays | Asked for: never climb fast while the particles spread |
+| (not covered) | More whitecaps and short waves than a 3.3 m/s wind raises | Asked for. The notes dialog says so; total wave height is unchanged |
+| (not covered) | Hand-drawn corners are rounded; the rounded route is the one judged | Asked for. Squares and key presses are not touched |
 | Dashed line if fixes are missing | Real path from 25 hourly NOAA fixes | The fixes were available |
 | Logarithmic depth buffer | Near plane that moves with height, plus floating origin | Cheaper; no shaking seen in captures |
 | 48 model steps | 48 for the predicted path, 24 for each particle | The original Python cloud also uses 24 |
@@ -81,38 +86,31 @@ Gate 3 has to change these before another buoy will work:
 
 ### Not met, and missing from the Gate 2 report
 - **"No on-screen gauge."** The page shows "44 km of diesel" beside the boat and "N km of diesel left to use" while drawing.
-- **"Diesel visibly falling."** The level does fall, but the camera is far above while it does. You see the can full, then empty.
+- **"Diesel visibly falling."** Met for the app's search, where the can stands beside the words. In the visitor's own search the camera is far above, so you see the can full, then empty.
 - **Gerstner waves without float textures.** Not built. Such a browser gets a plain message.
-- **"Skip" always there.** It is hidden once the climb starts.
 
 ## 4. Known bugs and weak spots
 
 ### Bugs
 1. **A failed download hangs the page.** If `boat.bin`, `stars.bin` or `wood.webp` does not load, "Loading the sea." stays up. Nothing catches the error (`src/main.ts`).
 2. **A lost graphics context is not handled.** The picture would stop until a reload.
-3. **Beads on the route at dusk** (film 33 s). The line's segments overlap at each joint while it is half transparent.
-4. **Tracks and particles draw over clouds.** They are drawn last with no cloud test, while the searched strip is part of the sea and goes under them.
+3. **Tracks draw over clouds.** The particles are now hidden by clouds, the lines are not.
+4. **The first sound costs two frames** (about 35 ms) the first time a browser opens the sound device. It happens as the mouse button goes down, while the view is still. By finger or keyboard it still falls on the click.
 5. **The can casts no shadow.** Only the hull mesh is in the shadow pass (`src/render/boat.ts`).
 6. **`scripts/open_build.mjs` fails while a preview server is running.** Vite 8 refuses a second preview of the same project, and the script does not show that error. Stop the first one, or pass the script a URL.
-7. **Leftover code:** the `straight` track, `uDash`, the second `damp_` line in `boat.ts`, `GLTFLoader` in `vite.config.ts`.
+7. **Leftover code:** the second `damp_` line in `boat.ts`, `GLTFLoader` in `vite.config.ts`.
 
 ### What looks weak
-Times are in the film, `review/gate-2/last-seen-gate-2.mp4`. Causes marked "likely" are not proven.
+Seen in `review/pass-a/last-seen-pass-a.mp4`. The Gate 2 list was reviewed; what is not here was fixed.
 
 | Where | What you see | Cause |
 |---|---|---|
-| Opening | Near water looks smeared, like brushed metal: no fine ripples, no visible foam | Not investigated |
-| Opening | Distant clouds have dark speckles, faint bands and soft edges | Likely the march at 1/2.5 resolution |
+| Opening | Distant clouds have faint bands and soft edges | Likely the march at 1/2.5 resolution |
 | Opening | The Sun is a small hard white dot with almost no glare | Disc capped at 90, glow mix 0.05 |
 | Opening | Stepped edges on the can, gunwale and horizon | Likely 2x antialiasing resolved before the tone curve |
-| Opening | The can looks painted, with a bright outline. Dots sparkle on the fuel hose | Shell shader; likely thin highlights |
-| Opening | Soft dark blotches on the planks | Likely ambient light stored per vertex |
-| 15 to 17 s | The way up is an almost empty blue frame | Clouds are parted round the camera |
-| 24 to 31 s | The search view turns strongly pink and purple, close to the "purple gradient" the prompt bans | Likely dusk light on the high cloud |
-| 32 to 34.5 s, 45 to 47 s | Dark empty water on the way down and up. **The weakest moments** | Little light reaches the sea |
-| 41 to 44 s | The stern light is a hard white polygon | Likely the bright flat mesh, with no glow of its own |
-| 48 to 52 s | Blurry cloud sits over the start of the drift | Likely the gap in the clouds, which is centred further along |
-| 60 s to the end | Most of the lower picture is near black, with no sea surface | Sun is 6° below the horizon there; exposure set for the bright air |
+| Search view | The smallest clouds look like specks | Too few steps for thin puffs seen from 50 km |
+| Dusk, near the boat | The light leans mauve as much as blue | Pink cloud light reflected by the sea |
+| Hull | From the seat, bow spray is only a few small drops over the side | The bow meets this gentle swell at 0.15 m/s at most |
 
 ## 5. How to run
 
@@ -127,10 +125,10 @@ npm run build && npx vite preview             # http://localhost:4173/last-seen/
 | Address option | Effect |
 |---|---|
 | `?quality=high`, `mid`, `low` | Fixes the detail level; resolution can still drop |
-| `?shot=west`, `overhead`, `follow` | The other climb versions |
+| `?telling=clock`, `passes` | Two ways to play the 24 hours: once, or three times. `clock` is the default until the owner picks |
 | `?step` | Stops the clock. Call `frame(seconds, draw)` from the console |
 
-`window.lastSeen` holds `tale`, `world`, `governor`, `answer`, `cloud` and `QUALITY`.
+`window.lastSeen` holds `tale`, `world`, `governor`, `answer`, `cloud`, `region`, `reveal` and `QUALITY`.
 
 The scripts expect fixed ports: **5199** for the dev server, **5198** for a preview of the build.
 
@@ -143,7 +141,7 @@ npm run build && npx vite preview --port 5198 --strictPort
 
 ```
 npm test                                      # model, a few seconds
-npm run test:gpu                              # 8 browser tests in Google Chrome, about 35 s
+npm run test:gpu                              # 11 browser tests in Google Chrome, three at a time, about 23 s
 SHOTS=/some/folder npm run test:gpu           # the same, saving pictures
 scripts/clean_check.sh "$PWD" /empty/folder   # fresh clone: install, test, build, open
 ```
@@ -180,34 +178,40 @@ Record from the build (5198), not the dev server: saving a source file reloads t
 export URL=http://localhost:5198/last-seen/
 mkdir -p take
 
-# 1. Pictures: three ranges at once, about 3 minutes at 1080p
-node scripts/record.mjs frames take/film 1920x1080 30 0 27 &
-node scripts/record.mjs frames take/film 1920x1080 30 27 54 &
-node scripts/record.mjs frames take/film 1920x1080 30 54 90 &
+# 1. Pictures: three ranges at once, about 2 minutes at 1080p
+node scripts/record.mjs frames take/film 1920x1080 30 0 36 &
+node scripts/record.mjs frames take/film 1920x1080 30 36 72 &
+node scripts/record.mjs frames take/film 1920x1080 30 72 125 &
 wait
 
-# 2. Sound: about 80 seconds, plays live. Prints the time of each part of the story
+# 2. Sound: about 115 seconds, plays live. Prints the time of each part of the story
 node scripts/record.mjs sound take/sound.webm
 
 # 3. Together
-ffmpeg -framerate 30 -i take/film/%05d.jpg -ss 0.281 -i take/sound.webm \
-  -c:v libopenh264 -b:v 10M -maxrate 16M -pix_fmt yuv420p -c:a aac -b:a 160k \
-  -shortest -movflags +faststart take/film.mp4
+ffmpeg -framerate 30 -i take/film/%05d.jpg -itsoffset 0.100 -i take/sound.webm \
+  -vf scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p \
+  -c:v libopenh264 -b:v 14M -maxrate 20M -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+  -c:a aac -b:a 160k -shortest -movflags +faststart take/film.mp4
+
+# 4. Compare every pair of neighbouring frames; explain anything it lists
+python3 scripts/jumps.py take/film.mp4
 ```
 
-- **Lining up the sound:** 0.281 belongs to the Gate 2 recording only. Use the first number that step 2 prints, beside `"opening"`. If it is −0.281, use `-ss 0.281`. If it is positive, use `-itsoffset <number>` in place of `-ss`.
+- **Keep the `scale=` line.** The pictures are full range and a film is not. Without it, everything near black turns black. The Gate 2 film was made without it, so it looks darker than the page did.
+- **Lining up the sound:** 0.100 belongs to this recording only. Use the first number that step 2 prints, beside `"opening"`. If it is negative, use `-ss <number without the minus>` in place of `-itsoffset`.
+- **Where to cut ranges:** not in the search view. Its smallest clouds settle differently in each piece and the seam shows.
 - **Check:** step 1 and step 2 should print the same times within about 0.05 s.
 - `take/` is not ignored by git. `review/` is, and holds the Gate 2 film, its sound and the 8 screenshots.
 
 | Film time | Part |
 |---|---|
 | 0 to 11.6 s | opening |
-| 11.6 to 17.6 | rise |
-| 17.6 to 24.5 | plan (drawing) |
-| 24.5 to 36.3 | run, ending with the descent |
-| 36.3 to 40.3 | dead (engine stops) |
-| 40.3 to 71.3 | climb |
-| 71.3 to 77.4 | end |
+| 11.6 to 23.2 | rise |
+| 23.2 to 30.1 | plan (drawing) |
+| 30.1 to 47.1 | run, ending with the descent |
+| 47.1 to 51.2 | dead (engine stops) |
+| 51.2 to 105.7 | climb: still from 65.8, app's search from 89, found at 99 |
+| 105.7 to 111.5 | end |
 
 ## 8. Scene and shaders
 
@@ -262,14 +266,15 @@ Milliseconds are for the opening at 1920x1080, high: **12.1 ms of the 16.7 avail
 | `env.ts` | The 128² sky map. `HEMI_GLSL` |
 | `boat.ts` | Hull, diesel and can shaders, shadow, floating, sloshing |
 | `hull.ts` | Cuts the sea out of the boat; wake shape. `HULL_GLSL` |
-| `marks.ts` | `Particles`, `Track`, `Strips`, `Beacon` |
+| `marks.ts` | `Particles` (counted into their own picture, then laid over the sea with a ceiling, so they cannot burn to white), `FewRuns`, `Track`, `Strips`, `Beacon` |
 | `grade.ts` | Five-level glow, AgX, vignette, grain |
 | `pass.ts`, `limits.ts`, `gputime.ts` | Full-screen pass helper, shared constants, GPU timer |
 
 Shaders are GLSL 3 strings inside these files, joined from the shared `*_GLSL` pieces. Uniforms are shared **by object**: `world.lighting` is passed to the boat, so changing the Sun once changes it everywhere.
 
 ### Story, light and quality
-- **Camera:** `Story.camera()` returns the view for each phase; `Story.climb()` holds the climb. Heights blend by ratio (`between`). Text and line timings are in `CUE`.
+- **Camera:** `Story.camera()` returns the view for each phase; `Story.climb()` holds the climb. Heights blend by ratio (`between`); `riseAlt` and `climbAlt` are the two height curves.
+- **The answer:** `Reveal` in `src/story/reveal.ts` owns every time and caption of the climb. `beat(t)` says how far each step has got. The line round half comes from `src/model/region.ts`.
 - **Exposure:** `LOW` and `HIGH` curves in `src/story/light.ts`, by Sun height. Change these before touching brightness in a shader.
 - **Cloud amount:** set once near the end of `src/main.ts`. The gap is set each frame in `Story.openSky()`.
 - **Boat model:** `blender -b --factory-startup -P tools/make_boat.py` (Blender 5.3.0) writes `public/boat.bin`, `public/wood.webp` and `src/data/boat.json`. 60,308 vertices, 58,426 triangles.
@@ -284,9 +289,11 @@ Shaders are GLSL 3 strings inside these files, joined from the shared `*_GLSL` p
 
 - **Keep the data honest.** Particles, tracks, distances and wave height come from the model or real data. A look can change; those cannot.
 - **Rerun the wave height test** after touching `ocean.ts`. It fails beyond 10%.
+- **three.js keeps the first size of an instanced buffer.** A `Track` that grew stopped at 64 pieces in live Chrome. Its buffers now start large and are disposed when they grow.
 - **New materials must be drawn in `World.warm()`**, or the first use stalls. Stalls reached 500 ms before it existed.
 - **`cloudShade` in `sea.ts` repeats the cover formula** from `clouds.ts`, with slightly different limits for small clouds. Change both, or shadows stop matching the clouds.
 - **Do not put `font-stretch` on `body`.** The CSS minifier folds it into `font` and breaks the typeface, in the build only.
 - **Keep the fixed tolerance in the cloud blend small** (`resolve` in `clouds.ts`). At dusk exposure a larger one shows as a pale veil with a straight edge.
-- **Orange is kept for the missing boat** and used for nothing else.
+- **Orange is kept for the missing boat** and used for nothing else. `AMBER` is corrected for the colour balance every frame, so change the balance freely, not the marks.
+- **Never divide a view ray by `f.w`.** It is 1 / far plane, which rounds to zero at some heights. That blanked the sky for single frames. A browser test watches for it.
 - Look at the built page, not only the dev server, before calling a change finished.

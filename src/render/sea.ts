@@ -54,9 +54,9 @@ ${ATMO_GLSL}${SUNLIGHT_GLSL}${SKYVIEW_GLSL}${HEMI_GLSL}${HULL_GLSL}
 uniform sampler2D uSlope0, uSlope1, uSlope2, uSlope3, uDisp1, uDisp2;
 uniform sampler2D uSkyLight, uSkyThrough, uEnv, uCover, uChart;
 uniform vec4 uPatch, uCloudAmount, uClear, uChartAt;   // uChartAt: chart texture centre rel. to camera (m), 1/size, strength
-uniform vec2 uTile0, uTile1, uTile2, uTile3, uCloudAt;
+uniform vec2 uTile0, uTile1, uTile2, uTile3, uCloudAt, uRipple;
 uniform vec3 uEye, uMoon, uMoonLight;
-uniform float uFlatF, uRough, uCapillary, uCrest, uWake, uLamp; uniform vec3 uLampAt;
+uniform float uFlatF, uRough, uCapillary, uCrest, uWake, uSlap, uLamp; uniform vec3 uLampAt;
 uniform mat4 uToBoat;
 uniform vec3 uStripA, uStripB;
 in vec2 vOff; in vec3 vPos; in float vHeight;
@@ -101,15 +101,27 @@ void main() {
   vec4 s0 = texture(uSlope0, vOff / uPatch.x + uTile0), s1 = texture(uSlope1, vOff / uPatch.y + uTile1);
   vec4 s2 = texture(uSlope2, vOff / uPatch.z + uTile2), s3 = texture(uSlope3, vOff / uPatch.w + uTile3);
   m = s0.xy + s1.xy + s2.xy + s3.xy;
+  // Close to the eye the finest patch runs out of detail. Ripples a few centimetres long take over there.
+  float close_ = exp(-dist / 7.0);
+  if (close_ > 0.02) m += close_ * 0.42 * (texture(uSlope3, (vOff / uPatch.w + uTile3) * 5.0 + uRipple).yx * vec2(1.0, -1.0) + 0.7 * texture(uSlope3, (vOff / uPatch.w + uTile3) * 9.0 + uRipple * 1.4).xy);
   // Slopes too small for this pixel become roughness instead of disappearing.
   var = max(vec2(0.0), s0.zw - s0.xy * s0.xy) + max(vec2(0.0), s1.zw - s1.xy * s1.xy)
            + max(vec2(0.0), s2.zw - s2.xy * s2.xy) + max(vec2(0.0), s3.zw - s3.xy * s3.xy) + uCapillary;
 
   // The boat's wake: churned water behind, two ridges spreading at the Kelvin angle.
-  foam = texture(uDisp1, vOff / uPatch.y + uTile1).a * 0.7 + texture(uDisp2, vOff / uPatch.z + uTile2).a * 0.5;
-  foam = max(foam, wake(bp, uWake));
-  float lace = texture(uCover, (vOff / 9.0 + uTile2 * 5.0)).a * 0.6 + texture(uCover, vOff / 2.3 + uTile3 * 3.0).g * 0.4;
-  foam = smoothstep(0.0, 1.0, foam * 1.6 - (1.0 - foam) * smoothstep(0.35, 0.65, lace) * 0.9);
+  // Short waves break where a longer one lifts them, so their foam belongs to the upper half of the sea.
+  float lifted = smoothstep(-0.25, 0.55, vHeight / uCrest);
+  // The long crests only ever thin out into lace; the solid white is the short waves breaking on top of them.
+  float big_ = texture(uDisp1, vOff / uPatch.y + uTile1).a, small_ = texture(uDisp2, vOff / uPatch.z + uTile2).a;
+  float broken = min(0.92, big_ * 0.42 + small_ * (0.30 + 0.75 * lifted) * (0.55 + 0.9 * big_));
+  float side = wake(bp, uWake, uSlap);
+  // Foam is a net of bubbles, not paint: thick where it is fresh, then threads, then holes, then nothing.
+  vec2 q = vOff + m * 0.35;
+  float coarse = texture(uCover, q / 9.0 + uTile2 * 5.0).a * 0.55 + texture(uCover, q / 2.3 + uTile3 * 3.0).g * 0.45;
+  float fine = texture(uCover, q / 0.74 + uTile3 * 9.0).g * 0.6 + texture(uCover, q.yx / 0.31 + uTile3 * 21.0).g * 0.4;
+  float net = mix(coarse, fine, 0.55 * exp(-dist / 60.0));
+  foam = max(broken, side);
+  foam = foam <= 0.001 ? 0.0 : smoothstep(0.92 - 0.95 * foam, 1.20 - 0.70 * foam, 0.12 + smoothstep(0.28, 0.72, net) * 0.88) * smoothstep(0.0, 0.25, foam);
   var += foam * 0.05;
   }
 
@@ -131,18 +143,20 @@ void main() {
   vec3 sunE = uCloudAmount.z * toSun(RG + 0.002, muS) * shade;
   vec3 skyE = PI * textureLod(uEnv, vec2(0.5), 6.0).rgb;
   // Light that went in and came back out: clear tropical blue.
-  vec3 water = (sunE * max(muS, 0.0) * 0.9 + skyE) / PI * vec3(0.0022, 0.0190, 0.0400);
+  vec3 water = (sunE * max(muS, 0.0) * 0.9 + skyE) / PI * vec3(0.0030, 0.0260, 0.0560);
   // Low sun shining through the thin top of a wave towards you.
   float through = pow(max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z)))), 3.0);
-  float crest = smoothstep(-0.1, 1.0, vHeight / uCrest) * (0.35 + 2.0 * clamp(dot(m, m) * 6.0, 0.0, 1.0));
+  float crest = smoothstep(0.1, 1.2, vHeight / uCrest) * (0.35 + 1.3 * clamp(dot(m, m) * 5.0, 0.0, 1.0));
   water += sunE * through * crest * vec3(0.004, 0.017, 0.017) * smoothstep(0.0, 0.25, 1.0 - V.y) * exp(-dist / 900.0 - uEye.y / 25.0);
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lv = uLampAt - vPos; float ld = dot(lv, lv) + 0.2;
   vec3 lampE = LAMP * uLamp / ld;
+  if (uLamp > 0.0 && ld < 60.0) lampE *= lampShade(bp, (uToBoat * vec4(uLampAt, 1.0)).xyz);
   // A small lamp close to the water: its reflection is broad and broken, never a stripe.
   col += min(lampE * glitter(normalize(lv), V, m, var + 0.05), LAMP * uLamp * 0.35);
-  vec3 white = lampE * 0.2 + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.75;
+  float facing = 0.62 + 0.38 * clamp(dot(normalize(vec3(-m.x, 0.6, -m.y)), normalize(vec3(uSun.x, max(uSun.y, 0.25), uSun.z))), 0.0, 1.0);
+  vec3 white = min(lampE * 0.12, vec3(0.6) * uLamp) + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.80 * facing;
   col = mix(col, white, foam * 0.85);
 
   // Water the search has already covered: the strip 2 km either side of the boat.
@@ -188,7 +202,7 @@ export function makeSea(shared: Uniforms, rings: number, sectors: number): { mes
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const u: Uniforms = {
-    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1), uFlatF: uni(1),
+    ...shared, uFan: uni(new THREE.Vector4()), uRings: uni(rings), uFlat: uni(1), uFlatF: uni(1), uRipple: uni(new THREE.Vector2()),
   };
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);

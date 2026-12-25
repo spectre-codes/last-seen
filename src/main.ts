@@ -75,6 +75,10 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 world.warm({ x: 0, y: 0, alt: 2, heading: 284 * (Math.PI / 180), pitch: -0.1, roll: 0, fov: 54 });
+// The runs are counted in a picture of their own, so their shaders are readied here and not at the moment they appear.
+parts.particles.mesh.visible = true;
+parts.particles.update(world.renderer, world.camera, 64, 64);
+parts.particles.mesh.visible = false;
 
 // ---------------------------------------------------------------- drawing the route
 let held: [number, number] | null = null;
@@ -117,6 +121,9 @@ mute.addEventListener('click', () => {
   sound.setMuted(!sound.muted);
   mute.textContent = sound.muted ? 'Unmute' : 'Mute';
 });
+// Opening the sound device holds the page up for two frames the first time. Do it as the mouse button goes down, while
+// the view is still, and not on the click that sends the camera up. (A finger may only start sound when it lifts.)
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') sound.start(); }, { capture: true, once: true });
 document.querySelector('#skip')!.addEventListener('click', () => { sound.start(); tale.skip(); });
 document.querySelector('#acts')!.addEventListener('click', () => sound.start());
 

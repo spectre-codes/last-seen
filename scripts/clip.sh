@@ -11,5 +11,6 @@ for ((j=0;j<jobs;j++)); do
   node "$(dirname "$0")/record.mjs" clip "$dir" "$size" "$fps" "$phase" "$(python3 -c "print($from+$a/$fps)")" "$(python3 -c "print($from+$z/$fps)")" "$a" & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p"; done
-ffmpeg -loglevel error -y -framerate "$fps" -i "$dir/%05d.jpg" -c:v libopenh264 -b:v 8M -maxrate 14M -pix_fmt yuv420p -movflags +faststart "$out"
+# The pictures are full range and films are not: without the conversion everything near black turns black.
+ffmpeg -loglevel error -y -framerate "$fps" -i "$dir/%05d.jpg" -vf scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p -c:v libopenh264 -b:v 10M -maxrate 16M -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart "$out"
 echo "$out: $(ls "$dir" | wc -l) of $total frames, kept in $dir"

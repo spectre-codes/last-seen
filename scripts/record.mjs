@@ -74,7 +74,7 @@ if (what === 'sound') {
   if (what === 'clip') {
     const [phase, t0, t1, first] = [rest[0], +rest[1], +rest[2], +(rest[3] ?? 0)];
     // Run up to the moment unseen, but draw the last seconds: clouds and foam remember earlier frames.
-    const got = await p.evaluate(([ph, t0, ms]) => { const { tale } = window.lastSeen; if (ph !== 'opening') tale.search(); for (let n = 0; n < 9000 && !(tale.phase === ph && tale.t >= t0 - ms / 2000); n++) window.advance(ms, tale.phase === ph && t0 - tale.t < 1.2); return tale.phase; }, [phase, t0, 1000 / fps]);
+    const got = await p.evaluate(([ph, t0, ms]) => { const { tale } = window.lastSeen; if (ph !== 'opening') tale.search(); for (let n = 0; n < 9000 && !(tale.phase === ph && tale.t >= t0 - ms / 2000); n++) window.advance(ms, tale.phase === ph && t0 - tale.t < 4); return tale.phase; }, [phase, t0, 1000 / fps]);
     if (got !== phase) throw new Error(`wanted ${phase}, the story is at ${got}`);
     for (let i = 0; i < Math.round((t1 - t0) * fps); i++) {
       await p.screenshot({ path: `${out}/${String(first + i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 94 });
@@ -85,8 +85,8 @@ if (what === 'sound') {
   }
   const [a, z] = [Math.round(+from * fps), Math.round(+to * fps)];
   let seen = '';
-  // Everything before the range runs unseen, except the last second, which lets the clouds settle.
-  await p.evaluate(([n, ms]) => { for (let i = 0; i < n; i++) window.advance(ms, i > n - 25 || window.lastSeen.tale.phase === 'opening' && window.lastSeen.tale.t > 9); }, [a, 1000 / fps]);
+  // Everything before the range runs unseen, except the last four seconds: clouds and foam remember earlier frames.
+  await p.evaluate(([n, ms]) => { for (let i = 0; i < n; i++) window.advance(ms, i > n - 4000 / ms || window.lastSeen.tale.phase === 'opening' && window.lastSeen.tale.t > 9); }, [a, 1000 / fps]);
   for (let i = a; i < z; i++) {
     const s = await p.evaluate((ms) => window.advance(ms, true), 1000 / fps);
     if (s.split(' ')[0] !== seen) { seen = s.split(' ')[0]; console.log(`${(i / fps).toFixed(2)} s: ${s}`); }

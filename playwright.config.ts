@@ -4,7 +4,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/browser',
   timeout: 60_000,
-  workers: 1,
+  // The story runs on the tests' own clock, so running three at once changes no result.
+  workers: 3,
+  fullyParallel: true,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:5199/last-seen/',

@@ -32,6 +32,30 @@ export function truncatePolyline(pts: readonly Pt[], maxLen: number): Pt[] {
   return out;
 }
 
+/** A point of a route. `soft` marks a corner drawn by hand, which may be rounded. */
+export type RoutePt = readonly [x: number, y: number, soft?: boolean];
+
+/** Takes the shake out of a hand-drawn line: soft points move at most 0.25 km, then their corners are rounded. */
+export function smoothDrawn(pts: readonly RoutePt[]): Pt[] {
+  let p: RoutePt[] = pts.map((q, i) => {
+    if (!q[2] || i === 0 || i === pts.length - 1) return q;
+    const dx = (pts[i - 1][0] + pts[i + 1][0]) / 4 - q[0] / 2;
+    const dy = (pts[i - 1][1] + pts[i + 1][1]) / 4 - q[1] / 2;
+    const f = Math.min(1, 0.25 / Math.max(Math.hypot(dx, dy), 1e-9));
+    return [q[0] + f * dx, q[1] + f * dy, true];
+  });
+  for (let pass = 0; pass < 2; pass++) {
+    const out: RoutePt[] = [];
+    p.forEach((q, i) => {
+      if (!q[2] || i === 0 || i === p.length - 1) { out.push(q); return; }
+      const [a, b] = [p[i - 1], p[i + 1]];
+      out.push([q[0] + 0.25 * (a[0] - q[0]), q[1] + 0.25 * (a[1] - q[1]), true], [q[0] + 0.25 * (b[0] - q[0]), q[1] + 0.25 * (b[1] - q[1]), true]);
+    });
+    p = out;
+  }
+  return p.map(([x, y]): Pt => [x, y]);
+}
+
 /** Standard expanding square, first leg north, then east, south, west. */
 export function expandingSquareTrack(cx: number, cy: number, fuelKm: number = TANK_KM, spacingKm: number = SPACING_KM): Pt[] {
   const dirs: Pt[] = [[0, 1], [1, 0], [0, -1], [-1, 0]];

@@ -80,7 +80,8 @@ vec4 cloudsFrom(vec3 eye, vec3 d, float tMax, float jitter, int steps, int light
   if (t9 > 0.0 && t9 < tMax && uCloudAmount.y > 0.0) {
     vec3 p = eye + d * t9;
     float slant = max(0.06, abs((p.y + RG) / (RG + 9.0) * d.y));
-    float fade = exp(-t9 / 900.0);
+    // A real layer has depth. Without the second factor, a camera passing through this sheet sees nothing else for one frame.
+    float fade = exp(-t9 / 900.0) * smoothstep(0.0, 8.9, t9);
     float od = highCloud(uCloudAt + p.xz) * fade / slant * 0.12;
     vec3 up = normalize(p + vec3(0.0, RG, 0.0));
     float a = 1.0 - exp(-od);
@@ -219,7 +220,7 @@ export class Clouds {
       in vec2 vUv; layout(location = 0) out vec4 o;
       void main() {
         vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
-        vec3 d = normalize(f.xyz / f.w);
+        vec3 d = normalize(f.xyz);   // not divided by f.w: that is 1/far, which rounds to 0 at some heights and blanks the frame
         float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715))));
         vec2 g = shell(uEye.y, d.y, 0.0);
         o = cloudsFrom(uEye, d, g.x > 0.0 ? g.x : 1e6, j, uSteps.x, uSteps.y);
@@ -237,7 +238,7 @@ export class Clouds {
         }
         vec4 mean = sum / 9.0, dev = sqrt(max(sq / 9.0 - mean * mean, 0.0)) * 1.8 + vec4(mean.rgb * 0.01, 1e-4);
         vec4 f = uRay * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
-        vec3 d = normalize(f.xyz / f.w);
+        vec3 d = normalize(f.xyz);   // not divided by f.w: that is 1/far, which rounds to 0 at some heights and blanks the frame
         // Where was this bit of cloud last frame? Use the height of the cumulus layer.
         float t = abs(uEye.y - 1.2) / max(abs(d.y), 0.02);
         vec4 q = uPrev * vec4(d * min(t, 400.0) * 1000.0 + vec3(uMove.x, 0.0, uMove.y) + vec3(0.0, uEye.y * 1000.0, 0.0), 1.0);

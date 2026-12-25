@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Boat } from '../render/boat.ts';
 import type { Beacon, FewRuns, Particles, Strips, Track } from '../render/marks.ts';
 import type { View, World } from '../render/world.ts';
-import { TANK_KM, truncatePolyline, type Pt } from '../model/track.ts';
+import { TANK_KM, smoothDrawn, truncatePolyline, type Pt, type RoutePt } from '../model/track.ts';
 import { judge, lastSeenSquare, type Answer, type Verdict } from './answer.ts';
 import { clamp, curve, ease, lerp, lerpAngle, ramp, smooth } from './curves.ts';
 import type { Evening } from './light.ts';
@@ -57,6 +57,12 @@ const lift = (keys: readonly (readonly [number, number])[]): ((t: number) => num
 const RISE_S = 11.6;
 const riseAlt = lift([[0, 2.2], [1.8, 3.6], [4.4, 17], [6.6, 130], [8.4, 1_800], [9.9, 17_000], [RISE_S, PLAN.alt]]);
 
+/** Where the diesel can stands on the page while the app searches: shares of the page, from the bottom left. */
+export function canPlace(aspect: number): { x: number; y: number; w: number; h: number } {
+  const h = aspect < 1 ? 0.10 : 0.215;
+  return { x: 0.036, y: aspect < 1 ? 0.225 : 0.235, w: (h * 0.86) / aspect, h };
+}
+
 const aspect = (w: World): number => w.camera.aspect;
 
 export class Story {
@@ -67,6 +73,8 @@ export class Story {
   skipped = false;
   drawing = false;
   mine: Verdict | null = null;
+  /** The route as it was given, and as it is sailed, drawn and judged: hand-drawn corners are rounded. */
+  private given: RoutePt[] = [[0, 0]];
   private path: Pt[] = [[0, 0]];
   private plannedKm = 0;
   private run = 0;
@@ -74,6 +82,9 @@ export class Story {
   private dt = 0;
   private from: Cam = PLAN;
   private eye: Cam = PLAN;
+  /** How long the opening lasted: its slow look down and its sinking Sun carry on from there. */
+  private openS = 0;
+  private wake = 0.12;
   private headPitch = 0;
   private headRoll = 0;
   private engine = 1;
@@ -103,18 +114,18 @@ export class Story {
   }
 
   /** Adds a point to the route. Everything after the last drop of diesel is cut off. */
-  steer(x: number, y: number, minStep = 0.35): void {
+  steer(x: number, y: number, minStep = 0.35, soft = true): void {
     if (this.phase !== 'plan' && this.phase !== 'rise') return;
-    const last = this.path.at(-1)!;
+    const last = this.given.at(-1)!;
     if (this.plannedKm >= TANK_KM - 1e-6 || Math.hypot(x - last[0], y - last[1]) < minStep) return;
-    this.setPath([...this.path, [x, y]]);
+    this.setPath([...this.given, [x, y, soft]]);
   }
 
   /** Keyboard steering: one 2 km leg, up being away from you. */
   nudge(right: number, away: number): void {
-    const last = this.path.at(-1)!;
+    const last = this.given.at(-1)!;
     const [f, r] = [Math.sin(WEST), Math.cos(WEST)];
-    this.steer(last[0] + 2 * (away * f + right * r), last[1] + 2 * (away * r - right * f), 0.1);
+    this.steer(last[0] + 2 * (away * f + right * r), last[1] + 2 * (away * r - right * f), 0.1, false);
   }
 
   get boatAt(): { x: number; y: number } { return this.p.boat; }
@@ -131,7 +142,7 @@ export class Story {
     this.cut(() => {
       this.skipped = this.path.length < 2;
       if (this.path.length > 1) {
-        this.setPath(this.plannedKm > 1 ? this.path : lastSeenSquare());
+        this.setPath(this.plannedKm > 1 ? this.given : lastSeenSquare());
         this.run = this.plannedKm;
         this.mine = judge(this.path, this.p.answer.truth);
       }
@@ -152,7 +163,7 @@ export class Story {
       this.skipped = false;
       this.p.boat.heading = WEST;
       this.pan = [0, 0];
-      this.setPath(this.path);
+      this.setPath([[0, 0]]);
       this.go('plan');
     });
   }
@@ -170,8 +181,9 @@ export class Story {
     this.t = 0;
   }
 
-  private setPath(pts: Pt[]): void {
-    this.path = pts.length > 1 ? truncatePolyline(pts, TANK_KM) : pts;
+  private setPath(pts: RoutePt[]): void {
+    this.given = pts;
+    this.path = pts.length > 1 ? truncatePolyline(smoothDrawn(pts), TANK_KM) : [[0, 0]];
     this.p.judge.set(this.path);
     this.p.planned.set(this.path);
     this.plannedKm = this.p.judge.length;
@@ -208,13 +220,15 @@ export class Story {
       return lerp(DUSK, DUSK - 0.3, smooth(1, 30, this.phase === 'end' ? 30 : this.t));
     }
     const burnt = this.run / TANK_KM;
-    return lerp(7.6 - 1.2 * (this.phase === 'opening' ? ramp(0, 30, this.t) : 1), DUSK, burnt ** 1.12);
+    const day = lerp(7.6 - 1.2 * ramp(0, 30, this.openS), 6.4, this.phase === 'opening' ? 0 : this.phase === 'rise' ? smooth(0, RISE_S, this.t) : 1);
+    return lerp(day, DUSK, burnt ** 1.12);
   }
 
   /** Moves the story on by dt seconds. With draw off nothing is rendered, for scripted fast-forwards. */
   step(dt: number, draw = true): void {
     dt = this.dt = Math.min(dt, 0.1);
     this.time += dt;
+    if (this.phase === 'opening') this.openS = this.t + dt;
     this.t += dt;
     const { world: w, boat, evening } = this.p;
 
@@ -261,7 +275,7 @@ export class Story {
     if (active && left > 0) {
       const full = this.plannedKm >= TANK_KM - 1e-3;
       const cruise = this.phase === 'run' ? 11 : 9;
-      const want = Math.min(cruise, left * (full ? 0.8 : 3) + 0.0042);
+      const want = Math.min(cruise, left * (full ? 0.8 : 3) + 0.0006);
       this.speed += (want - this.speed) * clamp(dt * 5);
       this.run = Math.min(this.plannedKm, this.run + Math.min(this.speed, want * 1.05) * dt);
       const at = this.p.judge.at(this.run);
@@ -270,7 +284,7 @@ export class Story {
       // On the last stretch the bow swings round to the light.
       this.p.boat.heading = full ? lerpAngle(at.heading, this.endHeading, smooth(2.5, 0.12, left)) : at.heading;
       if (full && this.phase === 'plan') this.go('run');
-      if (full && left < 0.0035) {
+      if (full && left < 0.0004) {
         this.run = this.plannedKm;
         this.mine = judge(this.path, this.p.answer.truth);
         this.go('dead');
@@ -278,13 +292,15 @@ export class Story {
     }
     // The engine coughs on the last drops, catches once, and stops.
     if (this.phase === 'dead') this.engine = this.t < 0.95 ? (Math.sin(this.t * 21) > 0.1 ? 0.75 : 0.1) : 0;
-    this.p.world.seaU.uWake.value = this.phase === 'opening' ? 0.12 : this.phase === 'run' ? lerp(0.25, 0.95, clamp(left * 4)) : this.phase === 'dead' ? 0.25 * Math.exp(-this.t) : this.phase === 'climb' ? 0.02 : 0.4;
+    const wake = this.phase === 'opening' ? 0.12 : this.phase === 'run' ? lerp(0.25, 0.95, clamp(left * 4)) : this.phase === 'dead' ? 0.25 * Math.exp(-this.t) : this.phase === 'climb' ? 0.02 : 0.4;
+    this.wake += (wake - this.wake) * clamp(dt * 2);
+    this.p.world.seaU.uWake.value = this.wake;
   }
 
   private eyeCam(dt: number): Cam {
     const { boat } = this.p;
     const m = boat.place(new THREE.Vector3());
-    const e = new THREE.Vector3(0.05, 1.36, -1.72).applyMatrix4(m);
+    const e = new THREE.Vector3(0.05, 1.04, -1.78).applyMatrix4(m);
     // A head on a neck: follows the boat about half, and late.
     const k = clamp(dt * 3.2);
     this.headPitch += (boat.pose.pitch * 0.42 - this.headPitch) * k;
@@ -293,7 +309,7 @@ export class Story {
     const t = this.time;
     const drift = 0.006 * Math.sin(t * 0.43) + 0.004 * Math.sin(t * 0.91 + 1);
     let look = -9.5;
-    if (this.phase === 'opening') look = lerp(-7, -12.5, smooth(8.5, 13.5, this.t));
+    if (this.phase === 'opening' || this.phase === 'rise') look = lerp(-7, -12.5, smooth(8.5, 13.5, this.openS));
     let turn = 0;
     let up = 0;
     // First at the empty can, then up, to where the Moon and Venus are.
@@ -335,7 +351,8 @@ export class Story {
         const pitch = lerp(PLAN.pitch, -11 * RAD, smooth(0.0, 0.62, t));
         const dist = (alt / 1000) / Math.tan(lerp(57, 17, smooth(0, 0.62, t)) * RAD);
         const b = this.p.boat;
-        const follow = smooth(0.0, 0.42, t);
+        // Swing over to the boat before the way down gets steep, so it never leaves the picture.
+        const follow = smooth(48, 13, left);
         const chase: Cam = {
           x: lerp(this.pan[0], b.x, follow) - Math.sin(WEST) * dist, y: lerp(this.pan[1], b.y, follow) - Math.cos(WEST) * dist,
           alt, heading: WEST, pitch, roll: 0, fov: lerp(45, 54, t),
@@ -382,7 +399,11 @@ export class Story {
     const down = lerp(lerp(19, 35, d), 36, search);
     const cam = this.over(target, alt, LOOK, down, lerp(8, lerp(lerp(2.5, 5, search), -3.5, result), d), lerp(50, 46, d), side);
     const leave = smooth(0.2, 3.8, t);
-    return leave < 1 ? between(this.eye, cam, leave) : cam;
+    if (leave >= 1) return cam;
+    // Leaving the boat, pass the lamp post on its open side instead of right behind it.
+    const c = between(this.eye, cam, leave);
+    const aside = 0.0010 * smooth(0, 0.12, leave) * (1 - smooth(0.35, 1, leave));
+    return { ...c, x: c.x - Math.cos(boat.heading) * aside, y: c.y + Math.sin(boat.heading) * aside };
   }
 
   /** Parts the clouds: over the search when seen from above, and round the camera as it passes through them. */
@@ -443,6 +464,8 @@ export class Story {
       const spread = Math.max(1, (b.all / p.answer.hours) * this.reach * 0.36);
       const perPx = ((100_000 / (2 * Math.PI * spread * spread)) * kmPx * kmPx) / Math.sin(35 * RAD);
       u.uDot.value = Math.min(0.6, 0.55 / perPx);
+      // On a narrow page the same runs share far fewer pixels. Dimming them there keeps the mist from filling up to one flat tone.
+      u.uDot.value *= Math.min(1, aspect(w) ** 0.9);
       u.uTrail.value = u.uDot.value * 0.20;
       p.particles.look.uGain.value = g * 0.62;
       p.particles.look.uDim.value = b.dim;
@@ -497,6 +520,15 @@ export class Story {
     }
     p.real.mesh.visible = !!b && b.real > 0;
 
+    // The app's diesel, going down with its km. The can stands in the corner, above the words.
+    const show = b && !this.calm ? smooth(at_.app - 1.2, at_.app - 0.2, t) * (1 - smooth(at_.result - 1, at_.result, t)) : 0;
+    w.inset = null;
+    if (b && show > 0) {
+      const k = canPlace(aspect(w));
+      p.boat.can.set(1 - b.appKm / TANK_KM, show, 2.1 * p.evening.onWater / w.exposure);
+      w.inset = { scene: p.boat.can.scene, camera: p.boat.can.camera, ...k };
+    }
+
     const at = w.seaU.uChartAt.value as THREE.Vector4;
     at.set((p.strips.centre[0] - this.cam.x) * 1000, -(p.strips.centre[1] - this.cam.y) * 1000, 1 / (220 * 1000), smooth(900, 9000, alt) * g);
     (w.seaU.uStripA.value as THREE.Vector3).set(0.045, 0.072, 0.085).multiplyScalar(b ? lerp(1, 0.45, smooth(9, STILL, t)) : 1);
@@ -512,11 +544,32 @@ export class Story {
     p.lastSeen.u.uGain.value = g * far * 1.6;
     p.lastSeen.u.uRing.value = b ? 0 : (this.time * 0.42) % 1;
     p.buoy.mesh.visible = !!b && b.marker > 0;
-    const q = this.phase === 'end' ? 9 + this.t : t - at_.marker;
+    const q = t - at_.marker + (this.phase === 'end' ? this.t : 0);
     p.buoy.u.uSize.value = 150 * px;
     p.buoy.u.uGain.value = g * 4.2 * (b?.marker ?? 0) * (1 + 1.6 * Math.exp(-Math.max(q, 0) * 1.8));
     p.buoy.u.uRing.value = q < 0 ? 0 : (q * 0.45) % 1;
     p.boat.u.uLamp.value = g * 0.75 * smooth(1.5, -2, w.sunAlt);
+  }
+
+  /**
+   * A stretch of sea as long as a round number of km, lying square to the view beside the place that matters:
+   * the predicted point in the answer, the middle of the search before it. Null when there is nothing to measure.
+   */
+  scaleBar(): { from: Pt; to: Pt; km: number } | null {
+    const b = this.beat;
+    const { world: w, answer } = this.p;
+    if (this.cam.alt < (b ? 9_000 : 30_000) || (b && this.phase === 'climb' && this.t < STILL - 0.8) || this.phase === 'rise') return null;
+    const mark = w.toScreen(...(b ? answer.predicted : this.pan));
+    if (!mark) return null;
+    const el = w.renderer.domElement;
+    // On a narrow page the labels need that line, so the bar stands a little lower. It is measured where it stands.
+    const y = mark.y + (aspect(w) < 1 ? 0.055 * el.clientHeight : 0);
+    const end = w.pick(1 - 2 * Math.max(0.042, 20 / el.clientWidth), 1 - (2 * y) / el.clientHeight);
+    if (!end) return null;
+    // Whole tens where they fit; the drift decides, so the number never changes while the camera moves.
+    const km = b ? [100, 50, 20, 10, 5].find((k) => k <= this.reach * 0.3) ?? 2 : 10;
+    const h = this.cam.heading;
+    return { from: [end[0] - km * Math.cos(h), end[1] + km * Math.sin(h)], to: end, km };
   }
 
   /** The point of a route that stands furthest to one side in the answer's view, where its label has room. */

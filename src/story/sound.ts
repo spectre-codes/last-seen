@@ -18,27 +18,14 @@ export class Sound {
   private lastHour = 0;
   private rang = false;
   private lastPitch = 0;
-  private noise!: AudioBuffer;
+  private readonly noise = makeNoise();
 
   /** Must be called from a click or key press. */
   start(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
     const c = new AudioContext();
     this.ctx = c;
-    const n = c.createBuffer(2, c.sampleRate * 7, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = n.getChannelData(ch);
-      let b = 0;
-      for (let i = 0; i < d.length; i++) {
-        const w = Math.random() * 2 - 1;
-        b = 0.985 * b + 0.12 * w;
-        d[i] = b * 0.75 + w * 0.08;
-      }
-      // Fade the loop into itself.
-      const f = c.sampleRate / 2;
-      for (let i = 0; i < f; i++) d[i] = d[i] * (i / f) + d[d.length - f + i] * (1 - i / f);
-    }
-    this.noise = n;
+    const n = this.noise;
     this.master = c.createGain();
     this.master.gain.value = 0;
     const comp = c.createDynamicsCompressor();
@@ -166,4 +153,23 @@ export class Sound {
     o.start(t);
     o.stop(t + len + 0.05);
   }
+}
+
+/** Seven seconds of soft noise. Made while the page loads: made at the first click, it would hold up the picture. */
+function makeNoise(): AudioBuffer {
+  const rate = 48_000;
+  const n = new AudioBuffer({ numberOfChannels: 2, length: rate * 7, sampleRate: rate });
+  for (let ch = 0; ch < 2; ch++) {
+    const d = n.getChannelData(ch);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b = 0.985 * b + 0.12 * w;
+      d[i] = b * 0.75 + w * 0.08;
+    }
+    // Fade the loop into itself.
+    const f = rate / 2;
+    for (let i = 0; i < f; i++) d[i] = d[i] * (i / f) + d[d.length - f + i] * (1 - i / f);
+  }
+  return n;
 }

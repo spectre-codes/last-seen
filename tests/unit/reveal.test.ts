@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { prepareCase, type BuoyCase } from '../../src/model/drift.ts';
 import { gaussian, mulberry32, simulateCloudCpu } from '../../src/model/cloud.ts';
 import { contains, densestRegion, polygonArea } from '../../src/model/region.ts';
-import { SIGHT_KM, closestApproach, firstWithin, type Pt } from '../../src/model/track.ts';
+import { SIGHT_KM, closestApproach, firstWithin, smoothDrawn, type Pt } from '../../src/model/track.ts';
 import { solve } from '../../src/story/answer.ts';
+import { Reveal, STILL } from '../../src/story/reveal.ts';
 
 const root = new URL('../../data/', import.meta.url);
 const cases = (JSON.parse(readFileSync(new URL('real_buoy_dataset_2026.json', root), 'utf8')) as { test: BuoyCase[] }).test;
@@ -66,4 +67,69 @@ describe('where the search strip reaches the real position', () => {
   });
 
   it('counts a start inside the strip as km 0', () => expect(firstWithin(1, 0, [[0, 0], [9, 0]])).toBe(0));
+});
+
+describe('how the answer is told', () => {
+  const TANK = 120;
+  const tell = (id: string, how: 'clock' | 'passes') => new Reveal(all.find((x) => x.id === id)!.a, how, TANK);
+
+  it.each(['clock', 'passes'] as const)('%s: the camera is still first, and one light, thirty and all take 16 to 18 seconds', (how) => {
+    const r = tell('5501724', how);
+    expect(r.at.one).toBeGreaterThanOrEqual(STILL);
+    expect(r.at.grown - r.at.one).toBeGreaterThanOrEqual(16);
+    expect(r.at.grown - r.at.one).toBeLessThanOrEqual(18);
+    expect(r.at.few - r.at.one).toBeGreaterThan(3.8);
+    expect(r.at.few - r.at.one).toBeLessThan(5);
+    // Nothing is skipped or run past: every layer ends at hour 24.
+    const b = r.beat(r.at.grown + 0.01);
+    for (const h of [b.one, b.few, b.all]) expect(h).toBeCloseTo(24, 6);
+  });
+
+  it('found: stops where the strip reaches the real position, holds a second, then lights the marker', () => {
+    const r = tell('5501724', 'clock');
+    const { at } = r;
+    expect(at.marker - at.stop).toBeCloseTo(1, 6);
+    expect(r.beat(at.stop + 0.5)).toMatchObject({ app: 'found', marker: 0, caption: '' });
+    expect(r.beat(at.end).appKm).toBeCloseTo(89.2, 1);
+    expect(r.beat(at.marker + 0.6)).toMatchObject({ marker: 1, real: 0, caption: 'Found.' });
+    expect(r.beat(at.app + 1).caption).toBe('Straight out, 76 km.');
+    expect(r.beat(at.square + 1).caption).toBe('Then a widening square.');
+  });
+
+  it('not found: the North Atlantic boat spends the whole tank and the page says so', () => {
+    const r = tell('7810646', 'clock');
+    expect(r.found).toBe(false);
+    const b = r.beat(r.at.stop + 0.1);
+    expect(b).toMatchObject({ app: 'dry', caption: 'The diesel runs out. Not found.' });
+    expect(b.appKm).toBeCloseTo(TANK, 6);
+    for (let t = 0; t < r.at.end + 5; t += 0.05) expect(r.beat(t).caption).not.toBe('Found.');
+  });
+
+  it('the app never moves backwards and never jumps', () => {
+    for (const id of ['5501724', '7810887', '7810646']) {
+      const r = tell(id, 'clock');
+      let last = 0;
+      for (let t = 0; t < r.at.end; t += 1 / 30) {
+        const { appKm } = r.beat(t);
+        expect(appKm - last).toBeGreaterThanOrEqual(-1e-9);
+        expect(appKm - last).toBeLessThan(1);
+        last = appKm;
+      }
+    }
+  });
+});
+
+describe('what a hand draws', () => {
+  it('is smoothed a little; squares and key presses are not touched', () => {
+    const hard: Pt[] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+    expect(smoothDrawn(hard)).toEqual(hard);
+    const shaky = Array.from({ length: 60 }, (_, i) => [i * 0.5, i % 2 ? 0.12 : -0.12, true] as const);
+    const out = smoothDrawn(shaky);
+    expect(out[0]).toEqual([shaky[0][0], shaky[0][1]]);
+    expect(out.at(-1)).toEqual([shaky[59][0], shaky[59][1]]);
+    // Close to what was drawn, so the route judged is the route meant.
+    for (const [x, y] of out) expect(closestApproach(x, y, shaky.map(([a, b]): Pt => [a, b])).dist).toBeLessThan(0.25);
+    const turn = (p: readonly Pt[]) => p.slice(1, -1).reduce((m, q, i) => { const a = Math.atan2(q[1] - p[i][1], q[0] - p[i][0]); const b = Math.atan2(p[i + 2][1] - q[1], p[i + 2][0] - q[0]); return Math.max(m, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))); }, 0);
+    expect(turn(out.slice(4, -4))).toBeLessThan(turn(shaky.map(([a, b]): Pt => [a, b])) / 3);
+  });
 });
