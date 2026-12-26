@@ -80,6 +80,9 @@ const fall = (from: number): ((t: number) => number) => lift([[0, from], [1.3, f
 /** "It was here": km across at the find, degrees down to it, how far from the middle it stands (left is minus), and the tilt up. */
 const LOW = { wide: 16, down: 14.8, side: 0.09, raise: 3.9 } as const;
 
+/** A phone while the page asks where you would look: how much closer it goes, how steeply it looks down, and how bright each light is. */
+const PHONE = { wide: 0.22, down: 32, gain: 0.4 } as const;
+
 const aspect = (w: World): number => w.camera.aspect;
 
 export class Story {
@@ -540,6 +543,14 @@ export class Story {
     return Math.max(smooth(at.ask - 0.5, at.ask + 0.6, t) * (1 - smooth(at.app - 0.3, at.app + 1.4, t)), smooth(at.stop - 0.2, at.marker + 0.4, t));
   }
 
+  /** 0..1: how far the page is a phone held upright. */
+  private get narrow(): number { return smooth(0.9, 0.6, aspect(this.p.world)); }
+
+  /** 0..1: from the whole glow to the app's search. A phone stands still until the lights have gone, so that their number stays true. */
+  private near(t: number): number { const { app } = this.p.reveal.at; return smooth(app - 1.6 + 1.3 * this.narrow, app + 2.6 - 0.5 * this.narrow, t); }
+  /** 0..1: the phone's way in to the lights while the page asks. */
+  private into(t: number): number { const { at } = this.p.reveal; return this.narrow * smooth(at.glow + 0.6, at.ask + 0.6, t); }
+
   /** Width (km) of the part of the glow that can be seen. */
   private get glowKm(): number {
     const { std } = this.p.glow.spread(24);
@@ -553,12 +564,14 @@ export class Story {
     const D = Math.max(answer.legKm, 24);
     const k = this.calm ? at.glow : t;
     const out = smooth(at.drift - 0.4, at.grown + 0.2, k);
-    const near = smooth(at.app - 1.6, at.app + 2.6, t);
+    const near = this.near(t);
     const last = smooth(at.stop - 1.6, at.marker + 0.7, t);
     const glide = Math.max(0, k - at.grown);
     // Wide enough for the whole glow, which fills about 60% of the width, and slowly closer.
     const full = this.glowKm * lerp(1.22, 1.10, smooth(at.grown - 0.6, at.app, k));
     const wide = lerp(lerp(lerp(D * 0.46, full, out), D * 1.24, near), answer.app.found ? D * 0.50 : 1.9 * this.offKm, last);
+    // On a phone the whole glow is a thumb wide, and its lights run together. While the page asks, the view goes in until they stand apart.
+    const into = this.into(t);
     const low = this.close ? last : 0;
     const boat = this.wayPoint(reveal.beat(t).appKm);
     const mid = lerp(0.60, 0.80, smooth(at.grown - 0.6, at.app, k));
@@ -570,10 +583,10 @@ export class Story {
     f = [lerp(f[0], shown[0], last), lerp(f[1], shown[1], last)];
     // While the app searches, the view turns towards the side the day comes from.
     const turn = this.p.stage.turn * RAD * smooth(at.app - 0.5, at.marker + 1.5, t);
-    const down = lerp(lerp(lerp(17, 18.5, out), 19.5, near), this.close ? LOW.down : 25, last);
+    const down = lerp(lerp(lerp(lerp(17, 18.5, out), PHONE.down, into), 19.5, near), this.close ? LOW.down : 25, last);
     // It ends looking along the way the boat came, so that the water it has searched lies in front of the find.
     const heading = lerpAngle(this.p.stage.drift * RAD + turn + 0.010 * glide, Math.atan2(P[0], P[1]) - 5 * RAD, low);
-    const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide, heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
+    const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide * lerp(1, PHONE.wide, into), heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
     // Let go of the lamp's place in the picture slowly, once it moves.
     const hold = t < DISSOLVE_S ? 0 : 1 - smooth(DISSOLVE_S, at.grown - 1, t);
     return { ...cam, heading: cam.heading + this.turned.heading * hold, pitch: cam.pitch + this.turned.pitch * hold };
@@ -683,7 +696,7 @@ export class Story {
     const { at } = this.p.reveal;
     const few = this.phase === 'above' ? smooth(at.app - 0.3, at.app + 1.4, t) * 0.03 : 0;
     s.u.uMany.value = Math.max(few, five >= 0.999 ? 1.02 : five * five);
-    s.u.uGain.value = lerp(0.6, lerp(1.9, 1.25, smooth(at.stop - 0.2, at.marker + 0.6, t)), five) * (this.phase === 'dive' ? 1 - smooth(0.1, 0.5, this.t / DIVE_S) : 1);
+    s.u.uGain.value = lerp(1, PHONE.gain, this.into(t) * (1 - this.near(t))) * lerp(0.6, lerp(1.9, 1.25, smooth(at.stop - 0.2, at.marker + 0.6, t)), five) * (this.phase === 'dive' ? 1 - smooth(0.1, 0.5, this.t / DIVE_S) : 1);
     s.mesh.visible = (this.phase === 'above' || this.phase === 'dive') && s.u.uMany.value > 0 && s.u.uGain.value > 0;
   }
 

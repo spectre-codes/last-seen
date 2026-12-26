@@ -63,3 +63,53 @@ test('the recorded film shows the real position at the second the plain version 
 });
 
 searchTool();
+
+for (const key of ['', 'pacific', 'atlantic']) {
+  test(`"Where would you look now?" on a phone in ${key || 'the first film'}: single lights, and their number stays true`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = await open(page, key && `#/${key}`);
+    const until = (after: number) => page.evaluate((after) => {
+      const w = window as unknown as Win;
+      const { tale, reveal } = w.lastSeen;
+      for (let i = 0; i < 6000 && !(tale.phase === 'above' && tale.t >= reveal.at.ask + after); i++) { if (tale.phase === 'opening') tale.search(); w.frame(1 / 30, false); }
+      for (let i = 0; i < 3; i++) w.frame(0.001);
+    }, after);
+    const counted = () => page.evaluate(() => { const { tale, world } = (window as unknown as { lastSeen: { tale: { p: { specks: { count(r: unknown, c: unknown): Promise<number> } } }; world: { renderer: unknown; camera: unknown } } }).lastSeen; return tale.p.specks.count(world.renderer, world.camera); });
+    await until(0.9);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => (window as unknown as Win).frame(0.001));
+    const said = +(await page.locator('#tag').innerText()).match(/About ([\d,]+) in view/)![1].replace(',', '');
+    expect(Math.abs((await counted()) - said)).toBeLessThan(1000);
+    // Lights that stand apart: next to most bright pixels there is a much darker one. In a white patch there is none.
+    const png = (await page.screenshot({ style: '#stage, #labels, #corner { visibility: hidden !important }' })).toString('base64');
+    const apart = await page.evaluate(async (png) => {
+      const im = new Image();
+      im.src = `data:image/png;base64,${png}`;
+      await im.decode();
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [im.width, im.height];
+      const d = c.getContext('2d')!;
+      d.drawImage(im, 0, 0);
+      const { data, width, height } = d.getImageData(0, 0, im.width, im.height);
+      const v = (x: number, y: number): number => data[4 * (y * width + x) + 1];
+      let [bright, free] = [0, 0];
+      for (let y = 3; y < height - 3; y++) for (let x = 3; x < width - 3; x++) {
+        if (v(x, y) < 150) continue;
+        bright++;
+        let least = 255;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) least = Math.min(least, v(x + i, y + j));
+        if (least < 0.6 * v(x, y)) free++;
+      }
+      return { bright, share: free / bright };
+    }, png);
+    console.log(`${key || 'first'}: ${apart.bright} bright pixels, ${(100 * apart.share).toFixed(0)}% with dark water beside them`);
+    expect(apart.bright).toBeGreaterThan(500);
+    // The white patch of the version before had 2 to 6 of 100.
+    expect(apart.share).toBeGreaterThan(0.5);
+    // To the last moment at which the number is on the page.
+    await until(2.6);
+    await expect(page.locator('#tag')).toContainText('in view, one small light each');
+    expect(Math.abs((await counted()) / said - 1)).toBeLessThan(0.04);
+    expect(errors).toEqual([]);
+  });
+}
