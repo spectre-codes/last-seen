@@ -131,7 +131,7 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 #proof #big th[scope=col], #proof #big td { padding-left: 0.6em; }
 #proof #big thead td { padding-left: 0; }
 /* Room for the check that failed: the heading of 2022 still shows under the 173 without scrolling. */
-@media (min-width: 701px) { #proof tbody button { padding: 0.17em 0; } #proof .by th { padding-top: 0.68em; } #proof #big { margin-top: 0.6em; padding-top: 0.6em; } }
+@media (min-width: 701px) { #proof > h2 { margin-bottom: 0.42em; } #proof tbody button { padding: 0.17em 0; } #proof .by th { padding-top: 0.58em; } #proof #big { margin-top: 0.6em; padding-top: 0.6em; } }
 @media (max-height: 720px) and (min-width: 701px) { .panel { font-size: 13.5px; line-height: 1.22; width: min(42vw, 47em); } .panel h2 { font-size: 1.5em; margin-bottom: 0.5em; } .panel p { margin-top: 0.6em; } #proof .by th { padding-top: 0.6em; } #proof { width: calc(min(42vw, 47em) + 24px); } }
 /* The search tool. */
 #chart { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: crosshair; }
