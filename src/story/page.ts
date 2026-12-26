@@ -19,7 +19,7 @@ const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const;
 export class Page {
   private readonly labels = new Map<string, { e: HTMLElement; side: number; on: boolean }>();
   /** The names of the two lights, and where each stands from its light, px. Found once for each size of the page. */
-  private readonly named = ['The buoy', "The app's boat"].map((t) => { const e = document.createElement('div'); e.className = 'label light'; e.textContent = t; e.style.opacity = '0'; $('labels').append(e); return { e, off: [0, 0] }; });
+  private readonly named = ['The buoy', "The app's boat"].map((text) => { const e = document.createElement('div'); e.className = 'label light'; e.style.opacity = '0'; $('labels').append(e); return { e, text, off: [0, 0] }; });
   private namedAt = '';
 
   constructor(private readonly story: Story, private readonly world: World, private readonly answer: Answer, private readonly meta: Meta) {
@@ -45,6 +45,12 @@ export class Page {
     this.kind(s);
     this.place(s);
     this.name(s);
+  }
+
+  /** The film gives way to another part: its names go with it. */
+  leave(): void {
+    for (const { e } of [...this.labels.values(), ...this.named]) e.style.opacity = '0';
+    this.namedAt = '';
   }
 
   private line(s: Status): [string, boolean] {
@@ -142,6 +148,7 @@ export class Page {
       const words: Box[] = [...at.map((p): Box => [p!.x - r, p!.y - r, p!.x + r, p!.y + r]), ...['say', 'tag', 'corner'].map((id) => boxOf($(id)))];
       this.named.forEach((n, i) => {
         const [p, other] = [at[i]!, at[1 - i]!];
+        n.e.textContent = n.text; // not before: nothing of the answer stands in the page until it shows
         const size = [n.e.offsetWidth, n.e.offsetHeight] as const;
         const [x, y] = beside(p, size, [innerWidth, innerHeight], words, [], p.x < other.x ? Math.PI : 0);
         n.off = [x - p.x, y - p.y];

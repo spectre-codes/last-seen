@@ -109,7 +109,7 @@ const game = new BeatPage(beat);
 // ---------------------------------------------------------------- the rooms, by the address: '' is the film
 const film: Room = {
   name: 'The sea. In the search, drag to draw your route, or use the arrow keys.',
-  enter() {}, leave() {},
+  enter() {}, leave: () => page.leave(),
   step: (dt, draw) => tale.step(dt, draw),
   after() {
     // The view may be panning under a held pointer, so keep steering between moves.

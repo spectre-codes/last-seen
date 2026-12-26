@@ -46,6 +46,11 @@ for (const key of ['', 'pacific', 'atlantic']) {
         expect(far(s.lights[i]), where).toBeLessThan(60);
       });
     }
+    // Leaving for another part in the middle of this takes the names along.
+    await page.evaluate(() => { location.hash = '#/proof'; });
+    await page.waitForTimeout(700); // through a moment of black
+    await page.evaluate(() => (window as unknown as Win).frame(0.02));
+    expect(await page.locator('.label.light').evaluateAll((l) => l.map((e) => (e as HTMLElement).style.opacity))).toEqual(['0', '0']);
     expect(errors).toEqual([]);
   });
 }
