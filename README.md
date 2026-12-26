@@ -1,6 +1,6 @@
 # LAST SEEN
 
-[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 85 unit tests and 70 browser tests
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 85 unit tests and 73 browser tests
 
 **A boat is missing. You have one tank of diesel. Where would you look?**
 

@@ -118,3 +118,37 @@ for (const key of ['', 'pacific', 'atlantic']) {
     expect(errors).toEqual([]);
   });
 }
+
+for (const key of ['', 'pacific', 'atlantic']) {
+  test(`the result of ${key || 'the first film'} does not touch the buoy`, async ({ page }) => {
+    await open(page, key && `#/${key}`);
+    await page.evaluate(() => { const w = window as unknown as Win; const { tale } = w.lastSeen; for (let i = 0; i < 6000 && !(tale.phase === 'end' && tale.t >= 7); i++) { if (tale.phase === 'opening') tale.search(); w.frame(1 / 30, false); } });
+    for (const [width, height] of [[1920, 1080], ...SIZES]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => { for (let i = 0; i < 4; i++) (window as unknown as Win).frame(0.02); });
+      await page.waitForTimeout(600);
+      // The buoy is a ball that rides the waves (BUOY_R in src/render): its middle and its sides, as the camera sees them over the next 12 seconds.
+      const near = await page.evaluate(() => {
+        const w = window as unknown as Win & { lastSeen: { tale: { time: number }; world: { ocean: { heightAt(x: number, z: number, t: number): number }; camera: { fov: number; position: { x: number; y: number; z: number } }; place(x: number, y: number, h: number): { clone(): { x: number; y: number; z: number; project(c: unknown): { x: number; y: number } } } } } };
+        const { world, tale } = w.lastSeen;
+        const lines: DOMRect[] = [];
+        const texts = document.createTreeWalker(document.getElementById('say')!, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) { const range = document.createRange(); range.selectNodeContents(texts.currentNode); lines.push(...range.getClientRects()); }
+        let least = Infinity;
+        for (let i = 0; i < 12; i++) {
+          for (let k = 0; k < 15; k++) w.frame(1 / 15, k === 14);
+          const at = world.place(...tale.found.buoy, world.ocean.heightAt(tale.found.buoy[0] * 1000, -tale.found.buoy[1] * 1000, tale.time)).clone();
+          const c = world.camera.position;
+          const far = Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z);
+          const r = ((0.175 / far) * innerHeight) / (2 * Math.tan((world.camera.fov * Math.PI) / 360));
+          const q = at.project(world.camera);
+          const [x, y] = [(q.x * 0.5 + 0.5) * innerWidth, (0.5 - q.y * 0.5) * innerHeight];
+          for (const l of lines) least = Math.min(least, Math.hypot(Math.max(l.left - x, x - l.right, 0), Math.max(l.top - y, y - l.bottom, 0)) - r);
+        }
+        return { least };
+      });
+      console.log(`${key || 'first'} ${width}x${height}: ${near.least.toFixed(0)} px between the words and the buoy`);
+      expect(near.least, `${width}x${height}`).toBeGreaterThan(0);
+    }
+  });
+}

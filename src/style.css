@@ -41,6 +41,8 @@ body { font: 500 17px/1.4 Archivo, system-ui, sans-serif; -webkit-font-smoothing
 #words { position: absolute; left: var(--edge); bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom)); max-width: min(calc(100vw - 2 * var(--edge)), 44vw + 14em); font-size: var(--cap); }
 #say { margin: 0; font-weight: 600; font-stretch: 104%; line-height: 1.1; letter-spacing: -0.014em; text-wrap: balance; transition: opacity 0.35s; text-shadow: var(--soft); max-width: 19em; }
 #say.off { opacity: 0; }
+/* At the end of a film the buoy floats just right of the middle: the result stays left of it. */
+@media (min-aspect-ratio: 1/1) { body:not([data-room]) #say:has(.verdict) { max-width: min(19em, 46vw); } }
 #say.small { font-size: max(19px, 0.60em); font-weight: 520; line-height: 1.3; letter-spacing: 0; font-stretch: 100%; max-width: 30em; }
 #say b { font-weight: inherit; color: var(--lost); white-space: nowrap; }
 #say i { font-style: normal; white-space: nowrap; }
