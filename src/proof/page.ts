@@ -4,6 +4,7 @@ import { roomLinks } from '../story/rooms.ts';
 import { words } from '../story/words.ts';
 import { BIG_DRIFTS, bigSection } from './big.ts';
 import { LIGHTS, TANK_KM, farthest, found, table, type Light, type Row, type Search } from './field.ts';
+import { fresh } from './fresh.ts';
 import type { Rerun } from './rerun.ts';
 import { AT, type ProofTale } from './tale.ts';
 
@@ -101,6 +102,7 @@ export class ProofPage {
       <p id="one" aria-live="polite"></p>
       <p id="rerun" class="fine">Running all ${all} again on this device.</p>
       <p class="fine">The model was tuned on 55 other buoys, never on these. ${outside.length ? `${outside.length} lie outside this picture, up to ${farthest(outside).toFixed(1)} km out; ${outside.every((l) => l.reach[0] === null && l.reach[1] === null) ? 'neither search found them' : 'not all of them were found'}.` : ''}</p>
+      <p id="fresh">${fresh()}</p>
       <p class="go"><button type="button" data-go="again" class="main">Watch again</button><button type="button" data-go="notes">What is real here</button></p>
       ${bigSection()}${roomLinks('proof')}`;
     box.scrollTop = 0;

@@ -7,8 +7,9 @@ Everything here that did not come from this project, with its source and licence
 | What | Source | Licence or terms |
 |---|---|---|
 | Drifting buoys: positions of 173 test buoys and 55 tuning buoys, and the fixes of the buoys in the stories | [NOAA OSMC](https://osmc.noaa.gov/) through its ERDDAP server | US government data, public domain |
-| Drifting buoys of 2022: 23,338 drifts of 759 buoys | [NOAA Global Drifter Program](https://doi.org/10.25921/x46c-3620), hourly, v2.01.1 | Data of NOAA, cited by its DOI |
-| Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field |
+| Drifting buoys of 2022: 23,338 drifts of 759 buoys | [NOAA Global Drifter Program](https://doi.org/10.25921/x46c-3620), hourly, v2.01.1 | Cited as NOAA asks: Elipot, Shane; Sykulski, Adam; Lumpkin, Rick; Centurioni, Luca; Pazos, Mayra (2022). Hourly location, current velocity, and temperature collected from Global Drifter Program drifters world-wide. Subset used: 24-hour drifts of 759 buoys, January to October 2022. NOAA National Centers for Environmental Information. Dataset. https://doi.org/10.25921/x46c-3620. Accessed 25 December 2026 |
+| Ocean currents (MeteoFrance SMOC model), waves and wind | [Open-Meteo](https://open-meteo.com/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather data by Open-Meteo.com. Changed: we turn it into drift and into a wave field. Open-Meteo's own credit for its sources: "MeteoFrance MFWAM waves, SMOC currents and tides, and sea surface temperature: generated using E.U. Copernicus Marine Service Information (https://doi.org/10.48670/moi-00017, https://doi.org/10.48670/moi-00016)" |
+| Past wind (ERA5) in the test files of 2026 and in the formula that is not in the app | [Open-Meteo, historical weather](https://open-meteo.com/en/docs/historical-weather-api) | CC BY 4.0. ERA5: "generated using Copernicus Climate Change Service information". Hersbach, H., Bell, B., Berrisford, P., Biavati, G., Horányi, A., Muñoz Sabater, J., Nicolas, J., Peubey, C., Radu, R., Rozum, I., Schepers, D., Simmons, A., Soci, C., Dee, D., Thépaut, J-N. (2023). ERA5 hourly data on single levels from 1940 to present [Data set]. ECMWF. https://doi.org/10.24381/cds.adbb2d47 |
 | Cloud positions: VIIRS corrected reflectance, 17 December, 15 August and 15 July 2026 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Free to use. "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)." |
 | Stars: the 5,070 brightest of the HYG database v4.4, by David Nash | [HYG database](https://codeberg.org/astronexus/hyg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Our file `public/stars.bin` is made from it and has the same licence |
 | Coastlines: 1:50m land, version of the natural-earth-vector repository. Our file `public/land.bin` | [Natural Earth](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/) | Public domain |
@@ -26,12 +27,14 @@ Everything here that did not come from this project, with its source and licence
 
 ## Software
 
+The full licence texts of everything in the built page are in [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt), which is published [with the page](https://spectre-codes.github.io/last-seen/THIRD_PARTY_LICENSES.txt).
+
 | What | Licence |
 |---|---|
 | [three.js](https://threejs.org/) | MIT |
 | [Astronomy Engine](https://github.com/cosinekitty/astronomy) | MIT |
 | [geomagnetism](https://github.com/naturalatlas/geomagnetism) | Apache 2.0 |
-| [Vite](https://vite.dev/), [Vitest](https://vitest.dev/) | MIT |
+| [Vite](https://vite.dev/), [Rolldown](https://rolldown.rs/), [Vitest](https://vitest.dev/) | MIT |
 | [TypeScript](https://www.typescriptlang.org/), [Playwright](https://playwright.dev/) | Apache 2.0 |
 | Typeface [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, through [Fontsource](https://fontsource.org/fonts/archivo) | SIL Open Font License 1.1 |
 | Typeface [Noto Nastaliq Urdu](https://fonts.google.com/noto/specimen/Noto+Nastaliq+Urdu), through [Fontsource](https://fontsource.org/fonts/noto-nastaliq-urdu) | SIL Open Font License 1.1 |

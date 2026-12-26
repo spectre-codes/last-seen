@@ -1,5 +1,6 @@
 // Predictions made in advance. They live in a repository of their own, so that nobody can change them here. This module
-// reads them, checks their form and their fingerprint, and never fills a gap: what cannot be read is not shown.
+// reads them live, checks their form and their fingerprint, and never fills a gap. Only when nothing can be loaded, it
+// takes the copy that was stored with this page, checks it in the same way, and says so.
 import { latlonToXyKm } from '../model/geo.ts';
 import type { Pt } from '../model/track.ts';
 
@@ -8,6 +9,8 @@ declare const __SEALED_LOCAL__: boolean;
 export const LOCAL: boolean = __SEALED_LOCAL__;
 export const REPO = 'https://github.com/spectre-codes/last-seen-sealed';
 const BASE = LOCAL ? `${import.meta.env.BASE_URL}sealed-local/` : 'https://raw.githubusercontent.com/spectre-codes/last-seen-sealed/main/';
+/** The same files, byte for byte, as they stood when scripts/copy_sealed.ts was last run. */
+export const STORED = `${import.meta.env.BASE_URL}sealed/`;
 
 export interface Proof { type: string; authority: string; time: string; status: string }
 export interface RoundInfo {
@@ -26,7 +29,7 @@ export interface Sealed {
   score: { truth: Pt; missSeen: number; missApp: number; foundSeen: boolean; foundApp: boolean } | null;
   status: Score['status'];
 }
-export interface Sheet { updated: string; rounds: RoundInfo[]; totals: Totals; round: RoundInfo; cases: Sealed[]; fingerprint: string; same: boolean }
+export interface Sheet { updated: string; rounds: RoundInfo[]; totals: Totals; round: RoundInfo; cases: Sealed[]; fingerprint: string; same: boolean; stored: boolean }
 export class NoRounds extends Error {}
 
 type Obj = Record<string, unknown>;
@@ -108,19 +111,25 @@ export const pick = (rounds: readonly RoundInfo[]): RoundInfo | undefined => {
   return by.find((r) => r.n_scored > 0) ?? by[0];
 };
 
-async function get(path: string): Promise<ArrayBuffer> {
-  const r = await fetch(BASE + path, { cache: 'no-cache', signal: AbortSignal.timeout(15_000) }).catch(() => null);
+async function get(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!r?.ok) throw new NoRounds('load');
   return r.arrayBuffer();
 }
 const json = (b: ArrayBuffer): unknown => { try { return JSON.parse(new TextDecoder().decode(b)); } catch { return fail('json'); } };
 
-export async function load(id?: string): Promise<Sheet> {
-  const index = readIndex(json(await get('data/index.json')));
+async function read(from: string, id?: string): Promise<Sheet> {
+  const index = readIndex(json(await get(`${from}data/index.json`)));
   const round = index.rounds.find((r) => r.round_id === id) ?? pick(index.rounds);
   if (!round) throw new NoRounds('none');
-  const [file, marks] = await Promise.all([get(round.seal_path), round.score_path ? get(round.score_path) : null]);
+  const [file, marks] = await Promise.all([get(from + round.seal_path), round.score_path ? get(from + round.score_path) : null]);
   const fingerprint = [...new Uint8Array(await crypto.subtle.digest('SHA-256', file))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const cases = join(readRound(json(file), round), marks ? readScores(json(marks), round) : new Map());
-  return { ...index, round, cases, fingerprint, same: fingerprint === round.sha256 };
+  return { ...index, round, cases, fingerprint, same: fingerprint === round.sha256, stored: from === STORED };
 }
+
+/** The live files. The stored copy only if they cannot be loaded, never to hide that they have another form. */
+export const load = (id?: string): Promise<Sheet> => read(BASE, id).catch((e: unknown) => {
+  if (LOCAL || !(e instanceof NoRounds && e.message === 'load')) throw e;
+  return read(STORED, id);
+});

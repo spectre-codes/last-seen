@@ -1,5 +1,5 @@
 // The sealed rounds, with a made-up fixture in place of the real files: what is open is called open, what is scored is
-// counted, a changed file is noticed, and without data nothing is shown.
+// counted, a changed file is noticed, without the live files the stored copy is shown as one, and without data nothing.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
@@ -120,9 +120,34 @@ test('a changed file is called out', async ({ page }) => {
   await expect(page.locator('#sealed')).toContainText('Do not trust this round.');
 });
 
+test('the live files cannot be loaded: the stored copy, said to be one, with the first round scored', async ({ page }) => {
+  await repo(page, null);
+  await open(page, '2026-12-27T12:00:00Z');
+  await loaded(page);
+  expect(await run(page, 12)).toBe(48);
+  const box = page.locator('#sealed');
+  await expect(box.locator('h2')).toHaveText('105 predictions, locked before the answers existed');
+  await expect(box).toContainText('Stored copy of 26 December 2026. The live files did not load.');
+  await expect(box.locator('thead')).toContainText('105 of 105 answers are in');
+  await expect(box.locator('tbody tr').first()).toHaveText('Found3248');
+  await expect(box).toContainText('Was it changed later? No:');
+  await expect(page.locator('#tag')).toContainText('Stored copy of 26 December 2026');
+  const file = await box.getByRole('link', { name: 'The file' }).getAttribute('href');
+  expect((await page.request.get(new URL(file!, page.url()).href)).ok()).toBe(true);
+  // As soon as the live files are there, they are the ones shown.
+  await page.unroute(/raw\.githubusercontent\.com/);
+  await repo(page, fx.partial);
+  await box.getByRole('button', { name: 'Try again' }).click();
+  await page.waitForFunction(() => (window as unknown as { lastSeen: { rounds: { sheet: { stored: boolean } | null } } }).lastSeen.rounds.sheet?.stored === false);
+  await run(page, 9);
+  await expect(box).not.toContainText('Stored copy');
+  await expect(box).toContainText('5 answers so far');
+});
+
 for (const [name, index] of [['cannot be loaded', null], ['has another form', { schema: 'something else' }]] as const) {
   test(`no data is said plainly and nothing is made up: ${name}`, async ({ page }) => {
     await repo(page, index);
+    await page.route(/last-seen\/sealed\//, (r) => r.fulfill({ status: 404, body: 'no' }));
     await open(page, '2030-01-02T12:00:00Z');
     await expect(page.locator('#sealed h2')).toHaveText('No live data');
     expect(await run(page, 9)).toBe(0);

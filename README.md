@@ -1,6 +1,6 @@
 # LAST SEEN
 
-[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 85 unit tests and 73 browser tests
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 89 unit tests and 74 browser tests
 
 **A boat is missing. You have one tank of diesel. Where would you look?**
 
@@ -29,6 +29,8 @@ Same fuel for both searches: 120 km, sight 2 km to each side, about 24 hours of 
 The settings were tuned on 55 other buoys from early 2026. Nothing was changed for 2022. The gain is 13.9 points in 2026 (95% range 4.5 to 23.3) and 19.5 points in 2022 (17.7 to 21.2). 391 more drifts of 2022 had gaps in the current data. If they all count as misses for the app, it is 49.2% against 31.1%.
 
 ### Where it loses
+
+**One check failed.** On 25 December 2026 the app's model ran on 68 buoys that had never been used before, on 8 days of 2026, with the same fuel and the trip paid from the tank. **The app found 16 and the last seen point 18.** The check was planned before its data was downloaded, and its result file marks the main claim as failed. The sample is small: the 95% range of the difference goes from 11 points worse to 20 points better. The 2022 test above is much larger, with 23,338 drifts. [Result file](https://github.com/spectre-codes/last-seen-sealed/blob/main/research/new_days/results.json): `strictly_new_buoys`, `found_a` and `found_b_transit`. The same file counts 264 buoys in all, but most of them had been used before, so that count is not a new result.
 
 | How far the buoy really went (173 test) | Buoys | Last seen point | LAST SEEN |
 |---|---:|---:|---:|
@@ -84,7 +86,7 @@ Everything runs in the browser, drawn live with three.js and WebGL2. There is no
 | **Two more days** (`#/pacific`, `#/atlantic`) | In the Pacific the app finds the buoy. In the North Atlantic it is 107.5 km off, its worst miss of all, and finds nothing. All three were chosen to tell a story; the proof is in the next row. |
 | **All 173 buoys** (`#/proof`) | Drawn from one starting point, found and not found. Under them the drifts of 2022. |
 | **Beat the app** (`#/beat`) | One of the 173, drawn at random, misses included. You tap once where you would search, and all three searches stand side by side. |
-| **Predictions made in advance** (`#/sealed`) | Rounds that are written down, fingerprinted and time-stamped before the answers exist. They live in a repository of their own, `last-seen-sealed`, and are read live. If they cannot be loaded, the page says so and shows nothing. |
+| **Predictions made in advance** (`#/sealed`) | Rounds that are written down, fingerprinted and time-stamped before the answers exist. They live in a repository of their own, `last-seen-sealed`, and are read live. If they cannot be loaded, the page shows a stored copy with its date and says so. |
 | **Plan a search** (`#/search`) | Any sea between 70° south and 70° north. You get a place to go, legs to steer by compass and clock, and a card to print in English and Urdu. Three practice searches work without a network, on ocean data stored on 25 December 2026. |
 
 Four labels say what you are looking at: real data (buoys, currents), model (drift), calculated (the search, no boat went out), drawn (the boat, the sea). Without WebGL the same page shows its results, the game and the search tool as plain 2D maps.

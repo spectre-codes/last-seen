@@ -52,6 +52,8 @@ for (const [name, viewport] of [['a small laptop', { width: 1366, height: 650 }]
     const box = page.locator('#proof');
     const cells = await box.locator('tbody tr[data-by]').evaluateAll((r) => r.map((e) => [...e.children].map((c) => (c as HTMLElement).innerText.trim()).join(' ')));
     expect(cells).toEqual(['All 173 55 79', 'Under 10 km 48 46 24', '10 to 20 km 55 9 29', 'Over 20 km 70 0 26', 'Under 10 km 25 16 14', '10 to 20 km 67 26 36', 'Over 20 km 81 13 29']);
+    await expect(box.locator('#fresh')).toHaveText('One check failed. On 68 buoys never used before, the app found 16, the last seen point 18. A small sample; the 2022 test below is much larger. Result file');
+    await expect(box.locator('#fresh a')).toHaveAttribute('href', 'https://github.com/spectre-codes/last-seen-sealed/blob/main/research/new_days/results.json');
     const lit = () => page.evaluate(() => { const w = window as unknown as Win; for (let i = 0; i < 40; i++) w.frame(1 / 30, i > 37); return w.lastSeen.proof.lights.lit.filter((v) => v > 0.5).length; });
     expect(await lit()).toBe(79);
     await box.getByRole('button', { name: 'last seen' }).click();

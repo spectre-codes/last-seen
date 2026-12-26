@@ -60,6 +60,19 @@ describe('sealed rounds', () => {
     const walk = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [readFileSync(new URL(e.name, d), 'utf8')]));
     expect(walk(new URL('../../src/', import.meta.url)).filter((t) => /fixture/i.test(t))).toEqual([]);
   });
+  it('the copy stored with the page: every file is there, the fingerprints are right, and the first round is scored', () => {
+    const at = new URL('../../public/sealed/', import.meta.url);
+    const stored = readIndex(JSON.parse(readFileSync(new URL('data/index.json', at), 'utf8')));
+    const all = stored.rounds.map((r) => {
+      const b = readFileSync(new URL(r.seal_path, at));
+      expect(createHash('sha256').update(b).digest('hex')).toBe(r.sha256);
+      const c = join(readRound(JSON.parse(b.toString()), r), r.score_path ? readScores(JSON.parse(readFileSync(new URL(r.score_path, at), 'utf8')), r) : new Map());
+      expect(c.filter((k) => k.score)).toHaveLength(r.n_scored);
+      return { id: r.round_id, n: c.length, scored: r.n_scored, seen: c.filter((k) => k.score?.foundSeen).length, app: c.filter((k) => k.score?.foundApp).length };
+    });
+    expect(all.find((r) => r.id === '2026-12-24T19-47Z')).toEqual({ id: '2026-12-24T19-47Z', n: 105, scored: 105, seen: 32, app: 48 });
+    expect(pick(stored.rounds)!.n_scored).toBeGreaterThan(0);
+  });
   // The real files, when the other repo lies next to this one. Read only.
   const home = new URL('../../../last-seen-sealed/data/', import.meta.url);
   it.skipIf(!existsSync(home))('the real rounds next door can be read, and their fingerprints are right', () => {

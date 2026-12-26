@@ -68,7 +68,7 @@ export function notes(a: Answer, m: NotesMeta): string {
 
     <h2>Predictions made in advance</h2>
     <ul>
-      <li>Only the ${link(REPO, 'sealed rounds')} are that. Each was written down, fingerprinted and time-stamped before the buoys' positions existed. The page reads them live and shows what is open, won and lost. They use real forecasts and may do worse than the ${n}, which used data from after the fact.</li>
+      <li>Only the ${link(REPO, 'sealed rounds')} are that. Each was written down, fingerprinted and time-stamped before the buoys' positions existed. The page reads them live and shows what is open, won and lost. If they cannot be loaded, it shows a stored copy and says so. They use real forecasts and may do worse than the ${n}, which used data from after the fact.</li>
     </ul>
 
     <h2>The search tool</h2>
