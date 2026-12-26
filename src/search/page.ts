@@ -15,7 +15,7 @@ import { LIMIT, SEES, check, hoursNeeded, type Ask } from './plan.ts';
 import { read, show } from './position.ts';
 import { onLand } from './land.ts';
 import { NoSea, fetchSea, prepareSea, type Sea, type SeaData } from './sea.ts';
-import { beside, type Box } from './room.ts';
+import { beside, boxOf, trouble, type Box } from './room.ts';
 import { DRIFT_S, ROUTE_S, type Search, type ToolTale } from './tale.ts';
 import { clock, later, local, minutes, zone } from './words.ts';
 import { darkFrom, sunset } from './sun.ts';
@@ -46,6 +46,9 @@ const LEFT = 3;
 
 export class SearchPage {
   private put: { key: string; at: Pt | null } = { key: '', at: null };
+  /** Where each name stands from its point, px: now, and where it is going. */
+  private readonly moved = [0, 1, 2].map(() => ({ off: [0, 0] as Pt, to: [0, 0] as Pt, on: false }));
+  private last = 0;
   private asks: Ask[] = [EXAMPLE];
   private data: SeaData = SAMPLES.karachi.sea;
   /** The stored sample on the screen, if it is one; and whether this is practice, also after its point was moved. */
@@ -147,41 +150,68 @@ export class SearchPage {
     this.place();
   }
 
+  /** All words but the names: no name may lie on them. */
+  private words(): Box[] {
+    const on = ['call', 'tag', 'corner', 'say'].map($).filter((e) => !e.hidden && !e.classList.contains('off') && e.textContent).map(boxOf);
+    // On a phone the panel fades in above its first words, and the sea shows through there.
+    const panel = $('search');
+    if (panel.classList.contains('off') || !panel.firstElementChild) return on;
+    const [l, t, r, b] = boxOf(panel);
+    return [...on, [l, Math.max(t, boxOf(panel.firstElementChild)[1]), r, b]];
+  }
+
+  /** The ways as lines on the page. The harbour is often out of sight, so the straight ones are followed in small steps, as far as they show. */
+  private lines(): { x: number; y: number }[][] {
+    const { tool } = this;
+    const steps = (w: readonly Pt[]): Pt[] => w.flatMap((p, i) => (i ? Array.from({ length: 24 }, (_, k): Pt => [w[i - 1][0] + ((p[0] - w[i - 1][0]) * (k + 1)) / 24, w[i - 1][1] + ((p[1] - w[i - 1][1]) * (k + 1)) / 24]) : [p]));
+    return [tool.ways.pattern, steps([tool.ways.out[0], tool.ways.pattern[0]]), steps(tool.ways.home)].map((w) => w.map((p) => tool.world.toScreen(...p)).filter((p) => p !== null));
+  }
+
+  /**
+   * The names of the three places. Each keeps its side of its point until a word or a line is in its way, then it slides to a
+   * free one. The lines count from the moment the picture has closed in, before they are drawn. What still lies under words is left out of them.
+   */
   private place(): void {
     const { tool } = this;
     const s = this.mode === 'plan' ? tool.now : null;
-    const at = s ? [[0, 0] as const, tool.harbour(), s.plan.start] : [];
-    const tag = $('tag').getBoundingClientRect();
+    const at: (Pt | null)[] = s ? [[0, 0], tool.harbour(), tool.t > DRIFT_S ? s.plan.start : null] : [null, null, null];
+    const spots = at.map((p) => p && tool.world.toScreen(...p));
+    const words = this.words();
+    const lines = s && tool.t > DRIFT_S ? this.lines() : [];
+    const dots = spots.flatMap((q): Box[] => (q ? [[q.x - 6, q.y - 6, q.x + 6, q.y + 6]] : []));
+    const k = 1 - Math.exp(-6 * Math.max(0, tool.t - this.last));
+    this.last = tool.t;
+    const taken: Box[] = [];
     this.labels.slice(0, LEFT).forEach((e, i) => {
-      const q = at[i] && (i < 2 || tool.t > DRIFT_S) ? tool.world.toScreen(at[i][0], at[i][1]) : null;
+      const [q, m] = [spots[i], this.moved[i]];
       e.style.opacity = q ? '1' : '0';
-      if (!q) return;
-      const left = i === 2 ? s!.plan.start[0] < 0 : at[i][0] < s!.plan.start[0] && i === 1;
-      const [w, h] = [e.offsetWidth, e.offsetHeight];
-      const x = left && q.x - 14 - w > 8 ? q.x - 14 - w : Math.min(q.x + 14, innerWidth - 8 - w);
-      const y = q.y + [-26, 4, 6][i];
-      // Where the line at the top right stands in the way, on another side of its place.
-      const [tx, ty] = [[x, y], [x, q.y + 6], [q.x - 14 - w, y], [q.x - 14 - w, q.y + 6]].find(([a, b]) => a > 8 && (a + w < tag.left - 4 || a > tag.right || b > tag.bottom || b + h < tag.top)) ?? [x, tag.bottom + 4];
-      e.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px)`;
+      if (!q) { m.on = false; return; }
+      const size = [e.offsetWidth, e.offsetHeight] as const;
+      const box = ([x, y]: Pt): Box => [q.x + x, q.y + y, q.x + x + size[0], q.y + y + size[1]];
+      const others = [...words, ...dots, ...taken];
+      const now = box(m.to);
+      if (!m.on || now[0] < 4 || now[1] < 4 || now[2] > innerWidth - 4 || now[3] > innerHeight - 4 || trouble(now, others, lines)) {
+        const [x, y] = beside(q, size, [innerWidth, innerHeight], others, lines, at[i]![0] < (i ? 0 : s!.plan.start[0]) ? Math.PI : 0, [4, 2]);
+        m.to = [x - q.x, y - q.y];
+      }
+      m.off = m.on ? [m.off[0] + (m.to[0] - m.off[0]) * k, m.off[1] + (m.to[1] - m.off[1]) * k] : m.to;
+      m.on = true;
+      taken.push(box(m.to));
+      e.style.transform = `translate(${(q.x + m.off[0]).toFixed(1)}px, ${(q.y + m.off[1]).toFixed(1)}px)`;
     });
-    this.placeLeft(s);
+    this.placeLeft(s, [...words, ...dots, ...taken], lines);
+    tool.words = [...words, ...this.labels.filter((l) => l.style.opacity === '1').map(boxOf)];
   }
 
   /** At rest the glow is what is left after this search. Its label stands beside its brightest place, clear of the lines and of all other words. */
-  private placeLeft(s: Search | null): void {
+  private placeLeft(s: Search | null, words: readonly Box[], lines: readonly (readonly { x: number; y: number }[])[]): void {
     const { tool } = this;
     const e = this.labels[LEFT];
     const q = s && tool.resting ? tool.world.toScreen(...tool.left) : null;
     e.style.opacity = q ? '1' : '0';
     if (!q) { this.put.key = ''; return; }
-    const key = [innerWidth, innerHeight, q.x.toFixed(0), q.y.toFixed(0), $('search').className].join();
-    if (key !== this.put.key) {
-      const words = [$('call'), $('tag'), $('search'), $('corner'), ...this.labels.filter((l, i) => i < LEFT && l.style.opacity === '1')].map((l): Box => { const b = l.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
-      // The harbour is often out of sight, so the straight ways are followed in small steps, as far as they show.
-      const steps = (w: readonly Pt[]): Pt[] => w.flatMap((p, i) => (i ? Array.from({ length: 24 }, (_, k): Pt => [w[i - 1][0] + ((p[0] - w[i - 1][0]) * (k + 1)) / 24, w[i - 1][1] + ((p[1] - w[i - 1][1]) * (k + 1)) / 24]) : [p]));
-      const lines = [tool.ways.pattern, steps([tool.ways.out[0], tool.ways.pattern[0]]), steps(tool.ways.home)].map((w) => w.map((p) => tool.world.toScreen(...p)).filter((p) => p !== null));
-      this.put = { key, at: beside(q, [e.offsetWidth, e.offsetHeight], [innerWidth, innerHeight], words, lines) };
-    }
+    const key = [innerWidth, innerHeight, q.x.toFixed(0), q.y.toFixed(0), $('search').className, ...this.moved.map((m) => m.to.map(Math.round))].join();
+    if (key !== this.put.key) this.put = { key, at: beside(q, [e.offsetWidth, e.offsetHeight], [innerWidth, innerHeight], words, lines) };
     e.style.transform = `translate(${this.put.at![0].toFixed(1)}px, ${this.put.at![1].toFixed(1)}px)`;
   }
 
@@ -213,7 +243,7 @@ export class SearchPage {
     const box = $('search');
     box.innerHTML = `
       <h2>Go to <span class="pos">${show(...p.startLatLon)}</span></h2>
-      ${this.practice ? `<p class="practice">Practise off ${Object.entries(SAMPLES).map(([k, v]) => `<button type="button" data-sample="${k}" aria-pressed="${k === this.sample}">${v.name}</button>`).join(', ')}, or tap the water to move the last seen point.</p>` : ''}
+      ${this.practice ? `<p class="practice">Practice day: ${new Date(a.leave).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}${this.sample ? ', stored data' : ''}. Practise off ${Object.entries(SAMPLES).map(([k, v]) => `<button type="button" data-sample="${k}" aria-pressed="${k === this.sample}">${v.name}</button>`).join(', ')}, or tap the water to move the last seen point.</p>` : ''}
       <p class="warn" id="land" role="alert"></p>
       <p>${p.outKm.toFixed(0)} km from the harbour, compass ${deg(magnetic(p.outDeg, f.decl))}. Leave ${when(p.leaveH)}, be there ${later(ms(p.arriveH), ms(p.leaveH))}.</p>
       <p>Then steer by compass and clock at ${a.speedKmh} km/h, not by GPS:</p>

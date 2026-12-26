@@ -86,15 +86,25 @@ export class FlatSea implements Eye {
     c.drawImage(t, 0, 0, w * step, h * step);
   }
 
-  land(rings: readonly Pt[][]): void {
+  /** `words`: boxes on the page that the pale edge leaves free. */
+  land(rings: readonly Pt[][], words: readonly (readonly [number, number, number, number])[] = []): void {
     const { c } = this;
-    c.beginPath();
-    for (const r of rings) { r.forEach((p, i) => { const [x, y] = this.at(p); if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.closePath(); }
+    const edge = new Path2D();
+    for (const r of rings) { r.forEach((p, i) => { const [x, y] = this.at(p); if (i) edge.lineTo(x, y); else edge.moveTo(x, y); }); edge.closePath(); }
     c.fillStyle = '#04080c';
-    c.fill();
+    c.fill(edge);
     c.strokeStyle = 'rgb(150 190 205 / 0.3)';
     c.lineWidth = 1;
-    c.stroke();
+    this.clearOf(words, () => c.stroke(edge));
+  }
+
+  /** Draws, but nothing within 3 px of these boxes on the page (left, top, right, bottom). */
+  clearOf(boxes: readonly (readonly [number, number, number, number])[], draw: () => void): void {
+    const { c } = this;
+    c.save();
+    for (const [l, t, r, b] of boxes) { c.beginPath(); c.rect(0, 0, this.w, this.h); c.rect(l - 3, t - 3, r - l + 6, b - t + 6); c.clip('evenodd'); }
+    draw();
+    c.restore();
   }
 
   /** The first `share` of a way. */

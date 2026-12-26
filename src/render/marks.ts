@@ -204,6 +204,25 @@ export class Specks {
   }
 }
 
+const CLEAR_MAX = 9;
+/** Where the words of the page are, so that no line runs through them. Shared by all lines of one picture. */
+export class Clear {
+  readonly u: Uniforms = { uWords: uni(Array.from({ length: CLEAR_MAX }, () => new THREE.Vector4())), uPage: uni(new THREE.Vector2(1, 1)), uCount: uni(0) };
+  /** For the fragment shader of a line: how much of it shows here. Gone 2 px before a word. Needs uRes. */
+  static readonly glsl = /* glsl */ `uniform vec4 uWords[${CLEAR_MAX}]; uniform vec2 uPage; uniform int uCount;
+    float clearOf(vec2 res) {
+      vec2 at = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / res * uPage; float k = 1.0;
+      for (int i = 0; i < uCount; i++) { vec2 q = max(uWords[i].xy - at, at - uWords[i].zw); k *= smoothstep(2.0, 7.0, max(q.x, q.y)); }
+      return k;
+    }`;
+  /** Boxes in CSS pixels: left, top, right, bottom. */
+  set(boxes: readonly (readonly [number, number, number, number])[]): void {
+    this.u.uPage.value.set(innerWidth, innerHeight);
+    this.u.uCount.value = Math.min(CLEAR_MAX, boxes.length);
+    boxes.slice(0, CLEAR_MAX).forEach((b, i) => this.u.uWords.value[i].set(...b));
+  }
+}
+
 /** A line on the water with constant width on screen, drawn up to `uTo` km along its length. */
 export class Track {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -212,8 +231,9 @@ export class Track {
   points: Pt[] = [];
   private cap = 0;
 
-  constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, color: THREE.Vector3, order = 12) {
-    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uAlpha: uni(1), uSoft: uni(0) };
+  /** `clear`: the places of the words on the page, which this line leaves free. */
+  constructor(origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, color: THREE.Vector3, order = 12, clear: Clear | null = null) {
+    this.u = { uOrigin: origin, uLift: uni(1), uRes: res, uWidth: uni(2), uColor: uni(color), uGain: uni(1), uTo: uni(0), uFrom: uni(0), uAlpha: uni(1), uSoft: uni(0), ...clear?.u };
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -257,12 +277,15 @@ export class Track {
         }`,
       fragmentShader: /* glsl */ `
         precision highp float;
-        uniform vec3 uColor; uniform float uGain, uAlpha, uSoft; in vec2 vP; in float vLen, vW; flat in vec4 vCut; layout(location = 0) out vec4 o;
+        uniform vec3 uColor; uniform float uGain, uAlpha, uSoft; uniform vec2 uRes;
+        ${clear ? Clear.glsl : ''}
+        in vec2 vP; in float vLen, vW; flat in vec4 vCut; layout(location = 0) out vec4 o;
         void main() {
           if (dot(vP, vCut.xy) < 0.0 || dot(vP - vec2(vLen, 0.0), vCut.zw) > 0.0) discard;
           float d = length(vec2(vP.x - clamp(vP.x, 0.0, vLen), vP.y));
           float a = smoothstep(vW + 0.6, vW - 0.6, d);
           if (uSoft > 0.0) { float e = d / (vW * 4.0); a = max(a * 0.85, 0.30 * exp(-5.0 * e * e) * smoothstep(1.0, 0.7, e)); }
+          ${clear ? 'a *= clearOf(uRes);' : ''}
           if (a < 0.004) discard;
           a *= uAlpha;
           o = vec4(uColor * uGain * a, a);

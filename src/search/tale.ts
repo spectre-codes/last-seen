@@ -8,6 +8,7 @@ import { clamp, lerp, smooth } from '../story/curves.ts';
 import { crossesLand, landNear, readLand, type Ring } from './land.ts';
 import { SEES, runsFor, nothingThere, plan, type Ask, type Plan } from './plan.ts';
 import type { Runs } from './drifting.ts';
+import type { Box } from './room.ts';
 import type { Sea } from './sea.ts';
 
 /** Seconds: the drift until the boat can be there, a moment for all of the glow, the way out, the pattern, the way home, then rest. */
@@ -41,6 +42,8 @@ export abstract class ToolTale<E extends Eye = Eye> {
   readonly counted = { x: 0, y: 0, half: 1 };
   /** The brightest place of the count, km. At rest: where most of the runs are left if this search finds nothing. */
   left: Pt = [0, 0];
+  /** Where the page has words, in CSS pixels. No line is drawn there. */
+  words: readonly Box[] = [];
   /** A moment at which all of the glow shows and nothing of the route yet, s. */
   readonly fullAt = DRIFT_S + 0.6 * HOLD_S;
   /** How close together the runs lie at the most when the boat gets there: what is left later is drawn against this. */
@@ -57,6 +60,8 @@ export abstract class ToolTale<E extends Eye = Eye> {
   protected abstract paint(s: Scene): void;
 
   get now(): Search | null { return this.done.at(-1) ?? null; }
+  /** The named points that carry a dot now: last seen, and once the glow is there the start of the pattern. */
+  get dots(): Pt[] { return this.t > DRIFT_S ? [[0, 0], this.now!.plan.start] : [[0, 0]]; }
   get resting(): boolean { return this.t >= REST; }
   skip(): void { this.t = Math.max(this.t, REST); }
 

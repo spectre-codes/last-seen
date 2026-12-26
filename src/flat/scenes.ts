@@ -33,11 +33,13 @@ export class FlatTool extends ToolTale<FlatSea> {
     const { world: w, ways, count, counted } = this;
     w.look(s.frame);
     w.glow(count, N, counted, s.glow);
-    w.land(this.coast);
-    w.line(ways.home, s.home, 0.3, 2);
-    w.line(ways.out, s.out, 0.55, 2);
-    w.line(ways.pattern, s.pattern, 0.95, 2.2);
-    w.cold([0, 0], 0.8);
+    w.land(this.coast, this.words);
+    w.clearOf(this.words, () => {
+      w.line(ways.home, s.home, 0.3, 2);
+      w.line(ways.out, s.out, 0.55, 2);
+      w.line(ways.pattern, s.pattern, 0.95, 2.2);
+    });
+    for (const p of this.dots) w.cold(p, 1, 3.6);
     if (s.boatOn) w.cold(s.boat, 1, 3.4);
   }
 }
