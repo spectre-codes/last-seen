@@ -298,7 +298,7 @@ test('mouse: a route that reaches the buoy wins too, and the page says so', asyn
   for (let k = 0; k < 40 && (await state(page)).phase === 'plan'; k++) await page.keyboard.press(k % 2 ? 'ArrowUp' : 'ArrowDown');
   await until(page, 'end', 6);
   expect((await state(page)).mine!.found).toBe(true);
-  expect(await sayText(page)).toMatch(/found it\. You found it\./);
+  expect(await sayText(page)).toMatch(/found it\. You found it too\./);
   expect(problems).toEqual([]);
 });
 
@@ -315,7 +315,7 @@ test('skip goes straight to the answer and compares with searching the last seen
   await until(page, 'rise', 1);
   await page.getByRole('button', { name: 'Skip to the answer' }).click();
   await until(page, 'end', 6);
-  expect(await sayText(page)).toMatch(/found it\. A search where it was last seen does not\./);
+  expect(await sayText(page)).toMatch(/found it\. A search where it was last seen would have missed it\./);
   expect(problems).toEqual([]);
 });
 
@@ -325,7 +325,7 @@ test('reduced motion: no flying camera, same answer', async ({ page }) => {
   await until(page, 'opening', 10);
   await page.getByRole('button', { name: FIRST }).click();
   await until(page, 'end', 6);
-  expect(await sayText(page)).toMatch(/found it\. A search where it was last seen does not\./);
+  expect(await sayText(page)).toMatch(/found it\. A search where it was last seen would have missed it\./);
   expect(problems).toEqual([]);
 });
 

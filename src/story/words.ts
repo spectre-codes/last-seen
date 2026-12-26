@@ -1,7 +1,7 @@
 // The three places where the page writes over the picture: one sentence, one large number, one tag. And the row of buttons.
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** The first question, the same in the live and in the plain version. */
-export const ASK = 'A boat is missing. One boat. One tank of diesel. Where would you look?';
+export const ASK = 'A boat is missing. You have one tank of diesel. Where would you look?';
 /** `small`: a quiet text link in a row of its own under the buttons. */
 export type Act = readonly [label: string, run: () => void, small?: boolean];
 

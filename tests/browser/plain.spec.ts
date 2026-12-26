@@ -26,7 +26,7 @@ test('without 3D: the question, the number, an answer, and never three.js', asyn
   expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl2'))).toBeNull();
   const { problems, asked } = await open(page);
   await run(page, 0.5);
-  await expect(page.locator('#say')).toHaveText('A boat is missing. One boat. One tank of diesel. Where would you look?');
+  await expect(page.locator('#say')).toHaveText('A boat is missing. You have one tank of diesel. Where would you look?');
   await expect(page.locator('#checked a')).toHaveText(LINE);
   await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
   await expect(page.locator('#checked a')).toHaveAttribute('href', '#/proof');
@@ -38,7 +38,7 @@ test('without 3D: the question, the number, an answer, and never three.js', asyn
     await page.locator('#skip').click();
     await run(page, 0.2);
   }
-  await expect(page.locator('#say')).toContainText('It drifted 69.7 km. The app was 5.4 km off and found it. A search where it was last seen does not.');
+  await expect(page.locator('#say')).toContainText('It drifted 69.7 km. The app was 5.4 km off and found it. A search where it was last seen would have missed it.');
   expect(asked.filter((u) => /three|boat\.bin|wood\.webp/.test(u))).toEqual([]);
   expect(problems).toEqual([]);
 });

@@ -46,7 +46,7 @@ for (const [key, id, hours] of [['pacific', '5501724', 15], ['atlantic', '781064
     expect(Math.abs(num(/The app was ([\d.]+) km off/) - +r.miss_pred_km)).toBeLessThan(0.06);
     expect(say).toContain(yes(r.found_b_120_transit) ? 'and found it.' : 'and missed it.');
     expect(yes(r.found_a_120)).toBe(false);
-    expect(say).toContain(yes(r.found_b_120_transit) ? 'A search where it was last seen does not.' : 'A search where it was last seen misses it too.');
+    expect(say).toContain(yes(r.found_b_120_transit) ? 'A search where it was last seen would have missed it.' : 'A search where it was last seen would have missed it too.');
     expect(say).toContain(`played ${hours} hours later so that it ends at sunrise`);
     const notes = await page.locator('#notes').textContent();
     expect(notes).toContain(`We play the missing boat's day ${hours} hours later than the data`);

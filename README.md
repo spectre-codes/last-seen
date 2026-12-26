@@ -2,7 +2,7 @@
 
 [![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 83 unit tests and 57 browser tests
 
-**A boat is missing. You have one boat and one tank of diesel. Where do you look?**
+**A boat is missing. You have one tank of diesel. Where would you look?**
 
 LAST SEEN works out where the sea carried a drifting boat and turns that into a search that fits your fuel. It is tested on real NOAA drifting buoys, and your browser runs the test on the 173 buoys of 2026 again.
 
