@@ -13,7 +13,7 @@ The version to publish is the tag `safe-3`. It was cloned into an empty folder, 
 
 ```
 cd ~/Projects/GenHacks/last-seen
-git log --oneline -1 safe-3      # must say: HASH_OF_SAFE_3
+git log --oneline -1 safe-3      # must end with: Polish round, ready to publish
 git log --oneline -1 safe-2      # must say: d5a1bee Final round: one light for each run, a calmer first screen, ...
 ```
 
