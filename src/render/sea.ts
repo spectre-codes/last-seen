@@ -59,6 +59,8 @@ uniform vec3 uEye, uMoon, uMoonLight;
 uniform float uRough, uCapillary, uCrest, uWake, uSlap, uLamp, uPaint, uBuoyOn; uniform vec3 uLampAt;
 uniform mat4 uToBoat;
 uniform float uFoam;
+// Drawn on the water itself: foam lines (r), water one boat has looked at (g), and another (b). uChartAt: middle from under the eye, m; 1 / size; on.
+uniform sampler2D uChart; uniform vec4 uChartAt;
 in vec2 vOff; in vec3 vPos; in float vHeight;
 layout(location = 0) out vec4 o;
 
@@ -111,6 +113,15 @@ void main() {
   var = max(vec2(0.0), s0.zw - s0.xy * s0.xy) + max(vec2(0.0), s1.zw - s1.xy * s1.xy)
            + max(vec2(0.0), s2.zw - s2.xy * s2.xy) + max(vec2(0.0), s3.zw - s3.xy * s3.xy) + uCapillary;
 
+  vec3 drawn = vec3(0.0);
+  if (uChartAt.w > 0.0) {
+    vec2 cu = (vOff + m * 1.6 - uChartAt.xy) * uChartAt.z + 0.5;
+    if (all(greaterThan(cu, vec2(0.0))) && all(lessThan(cu, vec2(1.0)))) drawn = texture(uChart, cu).rgb * uChartAt.w;
+    // Searched water lies smooth, like the water behind a boat.
+    float calm = clamp(drawn.g + drawn.b + 0.7 * drawn.r, 0.0, 1.0);
+    m *= 1.0 - 0.72 * calm; var *= 1.0 - 0.72 * calm;
+  }
+
   // The boat's wake: churned water behind, two ridges spreading at the Kelvin angle.
   // Short waves break where a longer one lifts them, so their foam belongs to the upper half of the sea.
   float lifted = smoothstep(-0.25, 0.55, vHeight / uCrest);
@@ -123,7 +134,9 @@ void main() {
   float coarse = texture(uCover, q / 9.0 + uTile2 * 5.0).a * 0.55 + texture(uCover, q / 2.3 + uTile3 * 3.0).g * 0.45;
   float fine = texture(uCover, q / 0.74 + uTile3 * 9.0).g * 0.6 + texture(uCover, q.yx / 0.31 + uTile3 * 21.0).g * 0.4;
   float net = mix(coarse, fine, 0.55 * exp(-dist / 60.0));
-  foam = max(broken, side);
+  // Foam that the current has drawn out: loose flecks along a smooth line, never a painted stroke.
+  float fleck = smoothstep(0.36, 0.70, texture(uCover, q / 3.1 + uTile3 * 2.0).g * 0.55 + texture(uCover, q.yx / 0.9 + uTile3 * 7.0).g * 0.45);
+  foam = max(max(broken, side), drawn.r * (0.50 + 0.44 * fleck));
   foam = foam <= 0.001 ? 0.0 : smoothstep(0.92 - 0.95 * foam, 1.20 - 0.70 * foam, 0.12 + smoothstep(0.28, 0.72, net) * 0.88) * smoothstep(0.0, 0.25, foam);
   var += foam * 0.05;
 
@@ -175,6 +188,7 @@ void main() {
     }
     water *= 1.0 - 0.55 * near; sky *= 1.0 - 0.25 * near;
   }
+  water += (sunE * 0.5 + skyE) / PI * (drawn.g * vec3(0.115, 0.080, 0.030) + drawn.b * vec3(0.004, 0.078, 0.086));
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lampE = LAMP * uLamp / ld;
@@ -186,7 +200,7 @@ void main() {
   col += smoothstep(-0.10, -0.20, uSun.y) * vec3(0.55, 0.84, 1.0) * 1.9e-5 * (0.30 + 3.4 * clamp(dot(m, normalize(vec2(d.x, d.z))) + 0.05, 0.0, 0.42)) * (1.0 - 0.6 * hull.x) * (1.0 - 0.5 * beside);
   float facing = 0.62 + 0.38 * clamp(dot(normalize(vec3(-m.x, 0.6, -m.y)), normalize(vec3(uSun.x, max(uSun.y, 0.25), uSun.z))), 0.0, 1.0);
   vec3 white = min(lampE * 0.12, vec3(0.6) * uLamp) + (sunE * (0.25 + max(muS, 0.0)) + skyE) / PI * 0.80 * facing;
-  col = mix(col, white, foam * 0.85);
+  col = mix(col, white * (1.0 + 0.8 * drawn.r), foam * 0.85);
 
   // Air between the eye and the water.
   float el = asin(clamp(d.y, -1.0, 1.0));

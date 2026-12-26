@@ -114,7 +114,7 @@ export class World {
       uPatch: uni(this.ocean.patch), uEnv: uni(this.env.rt.texture), uCover: uni(coverNoise(r)), ...photo.u, uEye: this.eye, uMoon: this.moon,
       uMoonLight: uni(new THREE.Vector3()), uCapillary: uni(0.0012 + 0.0009 * sea.wind_speed_ms), uRough: uni(0.0012 + 0.0009 * sea.wind_speed_ms + this.ocean.spectrum.slopeVar / 2), uCrest: uni(sea.wave_height * 0.55),
       uHull: uni(blank), uWake: uni(0), uSlap: uni(0), uLamp: uni(0), uLampAt: uni(new THREE.Vector3()), uToBoat: uni(new THREE.Matrix4().makeTranslation(1e6, 1e6, 0)),
-      uFoam: uni(1), uBuoyAt: uni(blank), uBuoyOn: uni(0), uPaint: uni(0),
+      uFoam: uni(1), uChart: uni(blank), uChartAt: uni(new THREE.Vector4()), uBuoyAt: uni(blank), uBuoyOn: uni(0), uPaint: uni(0),
     };
     const s = makeSea(this.seaShared, this.quality.rings, this.quality.sectors);
     this.sea = s.mesh;

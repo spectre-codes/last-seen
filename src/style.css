@@ -221,6 +221,13 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; transition: opacity 0.5s; text-shadow: var(--soft); }
 /* The names of the two lights lie on many small lights. */
 .label.light { text-shadow: 0 0 0.16em rgb(2 7 12 / 0.9), 0 0 0.4em rgb(2 7 12 / 0.9), 0 0 0.9em rgb(2 7 12 / 0.8); }
+/* A name on the bright sea of the game, with a line down to what it names. */
+.label.pin { white-space: pre; text-align: center; font-weight: 620; line-height: 1.18; text-shadow: 0 0 0.16em rgb(2 7 12 / 0.95), 0 0 0.5em rgb(2 7 12 / 0.9), 0 0 1.1em rgb(2 7 12 / 0.7); transition: opacity 0.25s; }
+.label.pin::after { content: ''; position: absolute; left: var(--at); top: calc(100% + 1px); width: 1.5px; height: var(--up); background: linear-gradient(rgb(237 243 243 / 0.95), rgb(237 243 243 / 0.35)); box-shadow: 0 0 4px rgb(2 7 12 / 0.8); }
+.label.pin.below::after { top: auto; bottom: calc(100% + 1px); }
+/* The tank of diesel under it: grey for the way there, warm for what is left to search with. */
+.label.pin.tank { padding-bottom: 11px; min-width: 9.5em; }
+.label.pin.tank::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 3px; background: linear-gradient(to right, rgb(150 165 175) var(--go), #f0b25e var(--go)); box-shadow: 0 0 5px rgb(2 7 12 / 0.8); }
 #notes { max-width: 44rem; width: calc(100vw - 32px); max-height: 84vh; overflow: auto; border: 0; border-radius: 4px; padding: clamp(20px, 4vw, 40px); background: #0b151c; color: var(--ink); font-weight: 420; }
 #notes::backdrop { background: rgb(3 7 11 / 0.6); }
 #notes h1:focus { outline: none; }

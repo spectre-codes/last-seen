@@ -237,6 +237,8 @@ export class Boat {
   private sink = 0;
   /** True while the story is somewhere else: the boat is not drawn. */
   away = false;
+  /** How many times its real size it is drawn, where a wide sea is shown small. */
+  size = 1;
   private readonly shell: THREE.Mesh;
   private readonly spray: Spray;
   readonly pose: Pose = { heave: 0, pitch: 0, roll: 0 };
@@ -328,8 +330,9 @@ export class Boat {
     const Z = -this.y * 1000;
     // port = up x forward
     const at = (fwd: number, port: number): number => ocean.heightAt(X + fx * fwd + fz * port, Z + fz * fwd - fx * port, time);
-    const [m, b, s, p, q] = [at(0, 0), at(2.5, 0), at(-2.5, 0), at(0, 0.85), at(0, -0.85)];
-    const want: Pose = { heave: 0.4 * m + 0.3 * (b + s), pitch: Math.atan((b - s) / 5) * 0.95, roll: Math.atan((p - q) / 1.7) * 0.85 };
+    const k = this.size;
+    const [m, b, s, p, q] = [at(0, 0), at(2.5 * k, 0), at(-2.5 * k, 0), at(0, 0.85 * k), at(0, -0.85 * k)];
+    const want: Pose = { heave: 0.4 * m + 0.3 * (b + s), pitch: Math.atan((b - s) / (5 * k)) * 0.95, roll: Math.atan((p - q) / (1.7 * k)) * 0.85 };
     const dt = time - this.last;
     this.last = time;
     if (!(dt >= 0 && dt < 0.5)) {
@@ -369,7 +372,7 @@ export class Boat {
     const f = new THREE.Vector3(Math.sin(this.heading) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.heading) * Math.cos(pitch));
     const left = new THREE.Vector3(0, 1, 0).cross(f).normalize().applyAxisAngle(f, -roll);
     const up = f.clone().cross(left);
-    const m = this.group.matrix.makeBasis(left, up, f).setPosition(at.x, at.y + heave - this.sink, at.z);
+    const m = this.group.matrix.makeBasis(left, up, f).scale(new THREE.Vector3().setScalar(this.size)).setPosition(at.x, at.y + heave - this.sink * this.size, at.z);
     this.group.matrixWorldNeedsUpdate = true;
     this.spray.mesh.material.uniforms.uPx.value = this.px.value;
     // The lantern hangs plumb, and swings a little late.
@@ -388,7 +391,10 @@ export class Boat {
     this.shadowGroup.matrixWorldNeedsUpdate = true;
     const c = new THREE.Vector3(0, 0.3, 0.3).applyMatrix4(this.group.matrix);
     const s = this.shadowCam;
-    s.position.copy(c).addScaledVector(sun, 12);
+    s.zoom = 1 / this.size;
+    s.far = 24 * this.size;
+    s.updateProjectionMatrix();
+    s.position.copy(c).addScaledVector(sun, 12 * this.size);
     s.up.set(0, 1, 0);
     s.lookAt(c);
     s.updateMatrixWorld();

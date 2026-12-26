@@ -85,7 +85,7 @@ Everything runs in the browser, drawn live with three.js and WebGL2. There is no
 | **The film** (`#/`) | One story in 81 seconds, about NOAA buoy 7810887, which drifted 69.7 km. |
 | **Two more days** (`#/pacific`, `#/atlantic`) | In the Pacific the app finds the buoy. In the North Atlantic it is 107.5 km off, its worst miss of all, and finds nothing. All three were chosen to tell a story; the proof is in the next row. |
 | **All 173 buoys** (`#/proof`) | Drawn from one starting point, found and not found. Under them the drifts of 2022. |
-| **Beat the app** (`#/beat`) | One of the 173, drawn at random, misses included. You tap once where you would search, and all three searches stand side by side. |
+| **Beat the app** (`#/beat`) | One of the 173, drawn at random, misses included. You tap the sea where you would search. The current carries a boat away, as the model works it out. Then you and the app search with the same diesel, and it ends beside the buoy. The sea and the boats are drawn, and the distances are shrunk; the page says so. |
 | **Predictions made in advance** (`#/sealed`) | Rounds that are written down, fingerprinted and time-stamped before the answers exist. They live in a repository of their own, `last-seen-sealed`, and are read live. If they cannot be loaded, the page shows a stored copy with its date and says so. |
 | **Plan a search** (`#/search`) | Any sea between 70° south and 70° north. You get a place to go, legs to steer by compass and clock, and a card to print in English and Urdu. Three practice searches work without a network, on ocean data stored on 25 December 2026. |
 

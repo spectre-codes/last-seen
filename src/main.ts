@@ -102,7 +102,7 @@ const search = new SearchPage(tool);
 const rounds = new Rounds(world);
 rounds.calm = tale.calm;
 const sealed = new SealedPage(rounds);
-const beat = new Beat(world);
+const beat = new Beat(world, { daylight: parts.daylight, float, boat, second: () => new Boat(boatBuf, wood, world.lighting), beside: stage.beside });
 beat.calm = tale.calm;
 const game = new BeatPage(beat);
 
@@ -138,14 +138,14 @@ const others: Record<string, Room> = {
     arrow(x, y) { if (proof.resting) results.move(x + y); },
   },
   beat: {
-    name: 'Dark sea with moving water. Tap where you would search, or use the arrow keys and Enter.',
+    name: 'The sea at sunrise with a drifting boat. Tap the water where you would search, or use the arrow keys and Enter.',
     enter() { beat.show(true); game.enter(); },
     leave() { beat.show(false); game.leave(); },
     step: (dt, draw) => beat.step(dt, draw),
     after() { game.update(); sound.room(beat.t, false); },
     skip: () => beat.skip(),
-    tap(e) { game.tap(toSea(e)); },
-    over(e) { game.over(e && e.pointerType === 'mouse' ? toSea(e) : null); },
+    tap(e) { game.tap(beat.sea(toSea(e))); },
+    over(e) { game.over(e && e.pointerType === 'mouse' ? beat.sea(toSea(e)) : null); },
     arrow: (x, y) => game.arrow(x, y),
     press: () => game.press(),
   },

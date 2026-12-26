@@ -8,6 +8,9 @@ import { AT, type BeatTale } from './tale.ts';
 const FINE = matchMedia('(pointer: fine)').matches;
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const day = (iso: string, o: Intl.DateTimeFormatOptions = {}): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', ...o });
+const verdict = (you: Try, app: Try): string => you.found && app.found ? 'You both found it.' : you.found ? 'You beat the app.' : app.found ? 'The app found it. You did not.' : 'Nobody found it this time.';
+const by = (t: Try): string => t.found ? 'found it' : `missed it by ${t.closest.toFixed(1)} km`;
+const passed = (you: Try, app: Try): string => `You ${by(you)}. The app ${by(app)}.`;
 const how = (t: Try): string => t.found ? `found after ${(t.after ?? 0).toFixed(0)} km` : `not found, ${t.closest.toFixed(1)} km away at best`;
 
 export class BeatPage {
@@ -20,7 +23,7 @@ export class BeatPage {
   private readonly labels: HTMLElement[];
 
   constructor(private readonly tale: BeatTale) {
-    this.labels = Array.from({ length: 5 }, () => { const e = document.createElement('div'); e.className = 'label'; e.style.opacity = '0'; $('labels').append(e); return e; });
+    this.labels = Array.from({ length: 6 }, () => { const e = document.createElement('div'); e.className = 'label'; e.style.opacity = '0'; $('labels').append(e); return e; });
   }
 
   enter(): void { document.body.dataset.room = 'beat'; void this.load(); }
@@ -72,29 +75,37 @@ export class BeatPage {
       return;
     }
     const { case: c } = r;
-    const hours = r.prepared.tEndH - r.prepared.tStartH;
-    if (you) words.number(''); else words.number(s.calm ? hours.toFixed(0) : String(Math.floor(s.hour())), s.calm ? 'hours of drift' : 'hours after last seen');
+    const hours = (r.prepared.tEndH - r.prepared.tStartH).toFixed(0);
+    const drifting = !!you && since < AT.drifted + 0.3;
+    // One large number at a time: the hours while it drifts, then the diesel both boats have left.
+    if (!you || since >= AT.truth) words.number('');
+    else if (drifting) words.number(String(Math.floor(s.drift * Number(hours))), 'hours later');
+    else words.number(`${(TANK_KM - s.burnt[1 - +(s.burnt[0] >= s.burnt[1])]).toFixed(0)} km`, 'of diesel left');
     const real = `<b>Real data:</b> NOAA buoy ${c.platform_code}, ${day(c.t_end)}`;
-    words.tag(!you ? '<b>Real data:</b> ocean currents at five points, blended between them' : since < AT.truth ? '<b>Calculated:</b> the searches, no boat went out' : `${real}\n<b>Model:</b> drift, shown as the glow\n<b>Calculated:</b> the searches, no boat went out`);
-    words.say(!you ? `A real buoy was last seen here. Where is it ${hours.toFixed(0)} hours later?<small>${c.basin}, ${day(c.t_start, { hour: '2-digit', minute: '2-digit' })} UTC. The specks show how the water moved. ${FINE ? 'Click' : 'Tap'} once where you would search. The boat has ${TANK_KM} km of diesel and pays the way there.${FINE ? ' Or use the arrow keys and Enter.' : ''}</small>`
-      : since < AT.ran ? 'Your search.' : since < AT.truth ? 'All three, with the same tank.' : !s.resting ? 'It was here.'
-      : `<span class="verdict"></span>It drifted <b>${r.driftKm.toFixed(1)} km</b>.<span class="three">${([['You', you], ['Last seen', r.seen], ['The app', r.app]] as const).map(([n, t]) => `<span>${n}</span><span>${how(t)}</span>`).join('')}</span><small class="score">${tell(this.score)}</small>`);
+    const drawn = '<b>Drawn:</b> sea, light and boats. Distances are shrunk';
+    words.tag(!you ? `<b>Real data:</b> ocean currents\n${s.names ? drawn : 'at five points, blended between them'}` : drifting ? `<b>Calculated:</b> its way, from real ocean currents\n${s.names ? `${drawn}` : ''}`
+      : since < AT.truth ? `<b>Calculated:</b> the searches, no boat went out\n${s.names ? drawn : ''}` : s.names && since < AT.cut ? `${real}\n${drawn}` : `${real}\n<b>Calculated:</b> the searches, no boat went out${s.names ? '\n<b>Drawn:</b> the light and the sky' : ''}`);
+    words.say(!you ? `A buoy was lost here. Where would you search a day later?<small>The ${s.names ? 'foam' : 'light'} shows which way the current runs. ${FINE ? 'Click' : 'Tap'} the sea.</small>`
+      : drifting ? 'The current drags it away.<small>This is how the app works out its way.</small>'
+      : since < AT.ran + 0.2 ? 'Now you and the app search.<small>Same start, same diesel.</small>' : since < AT.truth ? 'So, where was it?'
+      : !s.resting ? `It was here.<small>${passed(you, r.app)}</small>`
+      : `<span class="verdict"></span>${verdict(you, r.app)}<small>The sea carried it <b>${r.driftKm.toFixed(1)} km</b> in ${hours} hours.</small><span class="three">${([['You', you], ['The app', r.app], ['Last seen', r.seen]] as const).map(([n, t]) => `<span>${n}</span><span>${how(t)}</span>`).join('')}</span><small class="score">${tell(this.score)}</small>`);
     const keys = !!s.aim?.keys;
     const name = you ? (s.resting ? 'done' : '') : keys ? 'aim' : '';
-    words.acts(name, (): readonly Act[] => name === 'done' ? [['Another real buoy', () => this.next()], ['See all 173', () => { location.hash = '#/proof'; }], ['Plan a search', () => { location.hash = '#/search'; }]] : name === 'aim' ? [['Search here', () => this.press()]] : []);
+    words.acts(name, (): readonly Act[] => name === 'done' ? [['Try another buoy', () => this.next()], ['See all 173', () => { location.hash = '#/proof'; }], ['Watch it again', () => s.again(), true], ['Plan a search', () => { location.hash = '#/search'; }, true]] : name === 'aim' ? [['Search here', () => this.press()]] : []);
     this.place();
   }
 
   /** Names beside the marks. Each takes the first free corner, so that two never lie on each other. */
   private place(): void {
+    if (this.tale.names) { this.pin(); return; }
     const { round: r, you, since, aim, world: w } = this.tale;
-    const all = !!you && since > AT.ran;
     const show: [string, Pt | null][] = [
-      [`Buoy ${r!.case.platform_code}${w.aspect < 1 ? '' : `, ${day(r!.case.t_end, { month: 'short', year: undefined })}`}`, all && since > AT.truth ? r!.truth : null],
+      ['The buoy', you && since > AT.truth ? r!.truth : null],
       ['You', you ? you.centre : null],
-      ['Last seen', !you || all ? [0, 0] : null],
-      ['The app', all ? r!.app.centre : null],
-      ['Search here', aim ? aim.at : null],
+      ['Last seen', [0, 0]],
+      ['The app', you ? r!.app.centre : null],
+      [aim ? this.tale.cost(aim.at).replaceAll('\n', ', ').replace('too far, for', 'too far for') : '', aim ? aim.at : null],
     ];
     const taken: [number, number, number, number][] = [];
     show.forEach(([name, at], i) => {
@@ -109,6 +120,29 @@ export class BeatPage {
       const [x, y] = spots.find(free) ?? spots[0];
       taken.push([x, y, x + W, y + H]);
       e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    });
+  }
+
+  /** On the live sea a name stands over its boat, with a thin line down to it. Where two would touch, the later one stands higher. */
+  private pin(): void {
+    const taken: [number, number, number, number][] = [];
+    this.labels.forEach((e, i) => {
+      const { name, at, below, tank } = this.tale.pins[i] ?? { name: '', at: null };
+      e.className = `label pin${below ? ' below' : ''}${tank === undefined ? '' : ' tank'}`;
+      if (tank !== undefined) e.style.setProperty('--go', `${(100 * tank).toFixed(1)}%`);
+      e.style.opacity = at && name ? '1' : '0';
+      if (!at || !name) return;
+      if (e.textContent !== name) e.textContent = name;
+      const [W, H] = [e.offsetWidth, e.offsetHeight];
+      const x = Math.min(innerWidth - W - 8, Math.max(8, at.x - W / 2));
+      let up = 22;
+      const top = (): number => (below ? at.y + up : at.y - up - H);
+      const clash = (): boolean => taken.some(([a, b, c, d]) => x < c + 8 && x + W + 8 > a && top() < d + 3 && top() + H + 3 > b);
+      for (let k = 0; k < 6 && clash(); k++) up += H * 0.6;
+      taken.push([x, top(), x + W, top() + H]);
+      e.style.setProperty('--up', `${(up - 5).toFixed(0)}px`);
+      e.style.setProperty('--at', `${(at.x - x).toFixed(1)}px`);
+      e.style.transform = `translate(${x.toFixed(1)}px, ${top().toFixed(1)}px)`;
     });
   }
 }

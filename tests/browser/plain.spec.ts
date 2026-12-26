@@ -80,8 +80,8 @@ test('without 3D: a guess on a real buoy, all three searches, a score', async ({
   await run(page, 2);
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
-  await run(page, 9);
-  await expect(page.locator('#say')).toContainText('It drifted 23.7 km.');
+  await run(page, 16);
+  await expect(page.locator('#say')).toContainText('The sea carried it 23.7 km in 24 hours.');
   await expect(page.locator('#say')).toContainText(/The app\s*found after 93 km/);
   await expect(page.locator('.score')).toHaveText('You 0, last seen 0, app 1 of 1');
   expect(problems).toEqual([]);
