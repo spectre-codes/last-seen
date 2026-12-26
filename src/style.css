@@ -222,7 +222,7 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 /* The names of the two lights lie on many small lights. */
 .label.light { text-shadow: 0 0 0.16em rgb(2 7 12 / 0.9), 0 0 0.4em rgb(2 7 12 / 0.9), 0 0 0.9em rgb(2 7 12 / 0.8); }
 /* A name on the bright sea of the game, with a line down to what it names. */
-.label.pin { white-space: pre; text-align: center; font-weight: 620; line-height: 1.18; text-shadow: 0 0 0.16em rgb(2 7 12 / 0.95), 0 0 0.5em rgb(2 7 12 / 0.9), 0 0 1.1em rgb(2 7 12 / 0.7); transition: opacity 0.25s; }
+.label.pin { white-space: pre; text-align: center; font-weight: 620; line-height: 1.18; text-shadow: 0 1px 3px rgb(2 7 12 / 0.98), 0 0 0.22em rgb(2 7 12 / 0.96), 0 0 0.55em rgb(2 7 12 / 0.9), 0 0 1.15em rgb(2 7 12 / 0.72); transition: opacity 0.25s; }
 .label.pin::after { content: ''; position: absolute; left: var(--at); top: calc(100% + 1px); width: 1.5px; height: var(--up); background: linear-gradient(rgb(237 243 243 / 0.95), rgb(237 243 243 / 0.35)); box-shadow: 0 0 4px rgb(2 7 12 / 0.8); }
 .label.pin.below::after { top: auto; bottom: calc(100% + 1px); }
 /* The tank of diesel under it: grey for the way there, warm for what is left to search with. */
@@ -246,7 +246,9 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
   #say:has(.verdict) { position: fixed; top: calc(var(--edge) + 34px); left: var(--edge); right: var(--edge); }
   #say:has(.verdict) small { color: var(--ink); }
   [data-room=beat] #say:has(.verdict) { top: calc(var(--edge) + 64px); }
-  [data-room=beat] #words:has(.verdict)::before { display: none; }
+  html:not([data-plain]) [data-room=beat] #words:has(.verdict)::before { position: fixed; inset: 0 0 auto 0; height: max(42vh, min(330px, 56vh)); background: linear-gradient(to bottom, rgb(4 10 18 / 0.62), rgb(4 10 18 / 0.36) 66%, transparent); }
+  [data-plain] [data-room=beat] #words:has(.verdict)::before { display: none; }
+  html:not([data-plain]) [data-room=beat]:has(#words .verdict) #tag::before { display: none; }
   [data-room=beat] #say .three { font-size: 0.68em; }
   #title small { max-width: 13em; }
   #photo { width: 56vw; top: 22vh; }

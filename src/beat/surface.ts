@@ -92,9 +92,12 @@ export class Surface {
     c.beginPath();
     done.slice(i).forEach((p, k) => (k ? c.lineTo(...this.xy(p)) : c.moveTo(...this.xy(p))));
     for (const [w, v] of CALM) { c.strokeStyle = channel === 'g' ? `rgb(0 ${v} 0)` : `rgb(0 0 ${v})`; c.lineWidth = this.px(2 * SIGHT_KM * w); c.stroke(); }
-    c.strokeStyle = channel === 'g' ? 'rgb(255 240 0)' : 'rgb(255 0 240)';
-    c.lineWidth = this.px(Math.min(km, 1.3));
-    c.stroke();
+    const wake = Math.min(km, 1.3);
+    for (const [w, r] of [[1.15, 95], [0.46, 230]] as const) {
+      c.strokeStyle = `rgb(${r} 0 0)`;
+      c.lineWidth = this.px(wake * w);
+      c.stroke();
+    }
   }
   /** Empties that sheet, and lays it on the water. */
   clear(): void { const c = this.sheet; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, SIZE, SIZE); c.globalCompositeOperation = 'lighten'; }

@@ -59,7 +59,7 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 const FRAG = /* glsl */ `
 precision highp float;
 ${LIGHTING}
-uniform sampler2D uWood; uniform float uWet, uPaint;
+uniform sampler2D uWood; uniform float uWet, uPaint, uCoat;
 ${WATER_GLSL}
 in vec3 vW, vN, vL; in vec2 vG; in vec4 vD, vS; uniform mat4 modelMatrix;
 layout(location = 0) out vec4 o;
@@ -82,6 +82,9 @@ void main() {
     paint = mat == 0 ? vec3(0.50, 0.52, 0.50) : mat == 1 ? vec3(0.030, 0.115, 0.150) : mat == 2 ? vec3(0.23, 0.33, 0.35) : vec3(0.095, 0.15, 0.155);
     // The missing boat: the same builder's boat in another paint, red with a white strake, and more worn.
     if (uPaint > 0.5) { paint = mat == 0 ? vec3(0.36, 0.052, 0.026) : mat == 1 ? vec3(0.52, 0.50, 0.44) : mat == 2 ? vec3(0.27, 0.070, 0.034) : vec3(0.115, 0.055, 0.04); keep += 0.016; }
+    // Game search coats: 1 = your boat (warm amber with cream-gold strake), 2 = the app's boat (maritime teal with seafoam strake).
+    else if (uCoat > 0.5 && uCoat < 1.5) { paint = mat == 0 ? vec3(0.74, 0.41, 0.055) : mat == 1 ? vec3(0.78, 0.64, 0.32) : mat == 2 ? vec3(0.64, 0.39, 0.10) : vec3(0.36, 0.20, 0.05); }
+    else if (uCoat >= 1.5) { paint = mat == 0 ? vec3(0.035, 0.46, 0.56) : mat == 1 ? vec3(0.68, 0.78, 0.79) : mat == 2 ? vec3(0.10, 0.50, 0.58) : vec3(0.05, 0.28, 0.34); }
     paint *= 0.80 + 0.35 * w2.b + 0.10 * (fract(id * 5.1) - 0.5);
     float m = w.b * 0.34 + w2.b * 0.22 + w3 * 0.30 + w.r * 0.14 - edge * 0.085 - (1.0 - w.g) * 0.10;
     worn = 1.0 - smoothstep(keep - 0.012, keep + 0.012, m);
@@ -262,7 +265,7 @@ export class Boat {
     wood.colorSpace = THREE.NoColorSpace;
     this.u = {
       uTrans: shared.uTrans, uSun: shared.uSun, uEye: shared.uEye, uEnv: shared.uEnv, uLamp: uni(0), uLampAt: uni(new THREE.Vector3()),
-      uShadow: uni(dt), uShadowM: uni(new THREE.Matrix4()), uWood: uni(wood), uWet: uni(1), uPaint: uni(0),
+      uShadow: uni(dt), uShadowM: uni(new THREE.Matrix4()), uWood: uni(wood), uWet: uni(1), uPaint: uni(0), uCoat: uni(0),
       uLevelAt: uni(new THREE.Vector3()), uLevelUp: uni(new THREE.Vector3(0, 1, 0)), uFill: uni(1),
       ...Object.fromEntries(['uDisp0', 'uDisp1', 'uDisp2', 'uDisp3', 'uPatch', 'uTile0', 'uTile1', 'uTile2', 'uTile3'].map((k) => [k, shared[k]])),
     };
@@ -314,12 +317,19 @@ export class Boat {
   }
 
   /** Which of the two boats this is: yours, with the can of diesel, or the missing one. */
+  get missing(): boolean { return this.u.uPaint.value > 0.5; }
   set missing(on: boolean) {
     this.u.uPaint.value = on ? 1 : 0;
     this.shell.visible = !on;
     this.pole.visible = this.lamp.visible = on;
-    this.u.uFill.value = on ? 1.45 : 1; // more of the sky on the side that faces us
+    this.u.uFill.value = on || this.u.uCoat.value > 0.5 ? 1.45 : 1; // more of the sky on the side that faces us
     this.sink = on ? 0.19 : 0; // a day of water in the bilge
+  }
+  /** Optional game hull coat (0 = film default, 1 = amber, 2 = teal). */
+  get coat(): number { return this.u.uCoat.value; }
+  set coat(v: number) {
+    this.u.uCoat.value = v;
+    this.u.uFill.value = this.u.uPaint.value > 0.5 || v > 0.5 ? 1.45 : 1;
   }
 
   /** Floats the boat: heave, pitch and roll chase the water under five points of the hull. */

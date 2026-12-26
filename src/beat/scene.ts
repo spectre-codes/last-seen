@@ -30,7 +30,7 @@ export class Beat extends BeatTale<World> {
   override readonly names = true;
   private readonly home: Pt;
   private readonly surface = new Surface();
-  private was: { x: number; y: number; heading: number; fuel: number; away: boolean; size: number } | null = null;
+  private was: { x: number; y: number; heading: number; fuel: number; away: boolean; size: number; missing: boolean; coat: number } | null = null;
   /** The second boat on the water: yours, while the first is the app's. */
   private yours: Boat | null = null;
   private ways: { you: Way; app: Way; path: Way } | null = null;
@@ -53,7 +53,7 @@ export class Beat extends BeatTale<World> {
     [float.x, float.y] = this.home;
     if (on) {
       if (!this.yours) { this.yours = this.lent.second(); this.world.scene.add(this.yours.group); }
-      this.was = { x: boat.x, y: boat.y, heading: boat.heading, fuel: boat.fuel, away: boat.away, size: boat.size };
+      this.was = { x: boat.x, y: boat.y, heading: boat.heading, fuel: boat.fuel, away: boat.away, size: boat.size, missing: boat.missing, coat: boat.coat };
       boat.fuel = 1;
       this.act = -1;
     } else if (this.was) {
@@ -83,7 +83,7 @@ export class Beat extends BeatTale<World> {
   protected override framed(): Frame { const s = this.shot; return { at: s ? s.at : [0, 0], wide: s ? 1.25 * s.wide : 100, turn: 0, down: 62, side: 0 }; }
   protected override get square(): boolean { return true; }
 
-  private az(): number { return this.lent.daylight.sunAz - (this.world.aspect < 1 ? 5 : 15) * RAD; }
+  private az(): number { return this.lent.daylight.sunAz - (this.world.aspect < 1 ? 5 : 19) * RAD; }
   /** A picture that holds these places. What lies in the line of sight takes less width than what lies across it. */
   private hold(pts: readonly Pt[], least: number, o: Omit<Shot, 'at' | 'wide'>): Shot {
     const [s, c] = [Math.sin(this.az()), Math.cos(this.az())];
@@ -91,7 +91,7 @@ export class Beat extends BeatTale<World> {
     const span = (v: number[]): number => Math.max(...v) - Math.min(...v);
     const mid = (v: number[]): number => (Math.max(...v) + Math.min(...v)) / 2;
     const upright = this.world.aspect < 1;
-    const wide = Math.max((upright ? 1.35 : 1.75) * span(across), (upright ? 0.8 : 1.5) * span(away), least);
+    const wide = Math.max((upright ? 1.35 : 2.10) * span(across), (upright ? 0.8 : 1.80) * span(away), least);
     const [a, b] = [mid(across), mid(away)];
     return { at: [a * c + b * s, b * c - a * s], wide, ...o };
   }
@@ -101,7 +101,7 @@ export class Beat extends BeatTale<World> {
     // Before the tap the picture is the same for every buoy: it must not give anything away.
     if (act === 0) return { at: [0, 0], wide: upright ? 64 : 100, metres: 170 * k, down: 17, raise: 3.5, side: 0.03, boat: 2.1 };
     if (act === 1) return this.hold(this.path, 5, { metres: 92 * k, down: 15.5, raise: 3, side: 0.07, boat: 1.7 });
-    return this.hold([...this.ways!.you.pts, ...this.ways!.app.pts, this.round!.truth], 30, { metres: 190 * k, down: 18, raise: 4, side: upright ? 0 : 0.10, boat: 2.1 });
+    return this.hold([...this.ways!.you.pts, ...this.ways!.app.pts, this.round!.truth], 30, { metres: 190 * k, down: 18, raise: 4, side: upright ? 0 : 0.06, boat: 2.1 });
   }
 
   protected paint(p: Picture): void {
@@ -135,12 +135,27 @@ export class Beat extends BeatTale<World> {
       const q = act === 1 && ways ? along(ways.path, p.drift) : null;
       first = q ? q.at : [0, 0];
       boat.missing = true;
+      boat.coat = 0;
       place(boat, first, this.az() + 1.25 + 0.7 * p.drift + 0.05 * Math.sin(this.time * 0.5), true);
       place(yours!, [0, 0], 0, false);
     } else {
       const [a, b] = [along(ways!.app, p.km[1] / TANK_KM), along(ways!.you, p.km[0] / TANK_KM)];
       [first, second] = [a.at, b.at];
       boat.missing = yours!.missing = false;
+      boat.coat = 2;
+      yours!.coat = 1;
+      // Keep scaled hulls from clipping through each other at the start or when both converge on the buoy.
+      const gap = 0.013 / S;
+      const [dx, dy] = [second[0] - first[0], second[1] - first[1]];
+      const dist = Math.hypot(dx, dy);
+      if (dist < gap) {
+        let [nx, ny] = dist > 1e-6 ? [dx / dist, dy / dist] : [Math.sin(b.heading) - Math.sin(a.heading), Math.cos(b.heading) - Math.cos(a.heading)];
+        const nl = Math.hypot(nx, ny);
+        [nx, ny] = nl > 1e-4 ? [nx / nl, ny / nl] : [Math.cos(a.heading), -Math.sin(a.heading)];
+        const half = (gap - dist) * 0.5;
+        first = [first[0] - nx * half, first[1] - ny * half];
+        second = [second[0] + nx * half, second[1] + ny * half];
+      }
       place(boat, first, a.heading, !end);
       place(yours!, second, b.heading, !end);
     }

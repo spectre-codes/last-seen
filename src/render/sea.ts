@@ -188,7 +188,7 @@ void main() {
     }
     water *= 1.0 - 0.55 * near; sky *= 1.0 - 0.25 * near;
   }
-  water += (sunE * 0.5 + skyE) / PI * (drawn.g * vec3(0.115, 0.080, 0.030) + drawn.b * vec3(0.004, 0.078, 0.086));
+  water += (sunE * 0.5 + skyE) / PI * (drawn.g * vec3(0.195, 0.115, 0.012) + drawn.b * vec3(0.004, 0.078, 0.086));
   vec3 col = water * (1.0 - F) + sky * F;
   col += sunE * glitter(uSun, V, m, var + 2e-5) + uMoonLight * glitter(uMoon, V, m, var + 2e-5);
   vec3 lampE = LAMP * uLamp / ld;
