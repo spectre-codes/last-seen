@@ -10,11 +10,13 @@ p.on('pageerror', (e) => console.log('ERROR', e.message));
 await p.goto(`${process.env.URL ?? 'http://localhost:5199/last-seen/'}?${process.argv[3] ?? ''}`);
 await p.waitForFunction(() => document.documentElement.dataset.ready === 'yes', null, { timeout: 60000 });
 const r = await p.evaluate((from) => new Promise((done) => {
-  const { tale, governor, world } = window.lastSeen;
+  const { tale, governor, world, reveal } = window.lastSeen;
+  // The two shots with one light for each run are measured on their own.
+  const shot = () => { const { at } = reveal, { phase, t } = tale; return phase !== 'above' ? phase : t > at.ask - 0.5 && t < at.app ? 'where?' : t > at.marker ? 'was here' : phase; };
   if (from) { tale.search(); for (let i = 0; i < 9000 && tale.phase !== from; i++) tale.step(1 / 30, false); }
   const by = {}; let last = performance.now();
   const tick = (now) => {
-    (by[tale.phase] ??= { ms: [], rungs: new Set() }).ms.push(now - last); by[tale.phase].rungs.add(governor.at); last = now;
+    const k = shot(); (by[k] ??= { ms: [], rungs: new Set() }).ms.push(now - last); by[k].rungs.add(governor.at); last = now;
     if (tale.phase === 'opening' && tale.t > 9.3) document.querySelector('#acts .main')?.click();
     if (tale.phase === 'end' && tale.t > 6) {
       const gl = world.renderer.getContext(), i = gl.getExtension('WEBGL_debug_renderer_info');

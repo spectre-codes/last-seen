@@ -7,9 +7,10 @@ import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';
 import { STAGES } from './stages.ts';
 import { verdict } from './verdict.ts';
-import { words, type Act } from './words.ts';
+import { ASK, words, type Act } from './words.ts';
 
 interface Meta { id: string; basin: string; start: string; end: string; sky: string; fixes: number; shiftH: number; lon: number; key: string; sea: { wave_height: number; wind_speed_ms: number; time: string } }
+const RUNS = '100,000';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const date = (iso: string, o: Intl.DateTimeFormatOptions): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
 const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const;
@@ -42,7 +43,7 @@ export class Page {
 
   private line(s: Status): [string, boolean] {
     switch (s.phase) {
-      case 'opening': return [s.t < 0.15 ? '' : s.t < SHOTS[1] - 0.2 ? 'A boat is missing.' : s.t < SHOTS[2] - 0.2 ? 'Last seen here, 24 hours ago.' : 'One boat. One tank of diesel. Where would you look?', false];
+      case 'opening': return [s.t < 0.15 ? '' : s.t < SHOTS[1] - 0.2 ? 'A boat is missing.' : s.t < SHOTS[2] - 0.2 ? 'Last seen here, 24 hours ago.' : ASK, false];
       case 'rise': return [s.t < 0.5 ? '' : 'You start where it was last seen.', false];
       case 'plan': return [s.plannedKm < 0.5 ? 'Drag across the water. The boat follows your line until the diesel runs out.' : 'Keep drawing until the tank is empty.', true];
       case 'run': return [s.own ? '' : s.t < 1.2 ? 'You start where it was last seen.' : 'Then wider, and wider.', false];
@@ -72,10 +73,12 @@ export class Page {
     const buoy = `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift`;
     const story = '<b>Drawn:</b> the boat, the sea';
     const b = s.beat;
+    // The lights are runs of the model. Not all of them are in the picture, so the number is counted in it.
+    const lights = s.lights === null ? '' : b!.marker > 0 ? `\n<b>Model:</b> ${s.lights.toLocaleString('en-US')} of ${RUNS} runs in view, one small light each` : `\nAbout ${(Math.round(s.lights / 1000) * 1000).toLocaleString('en-US')} in view, one small light each`;
     const high = s.alt > 9_000;
     // One tag at a time: the clouds while the sea is first seen from above, then whatever is new in the picture.
     const text = s.phase === 'above'
-      ? s.t < 0.6 ? story : b!.marker > 0 ? buoy : b!.app !== 'waiting' ? '<b>Calculated:</b> the search, no boat went out' : b!.glow > 0.3 ? '<b>Model:</b> drift, 100,000 runs on ocean current data' : sky
+      ? s.t < 0.6 ? story : b!.marker > 0 ? buoy + lights : b!.app !== 'waiting' ? '<b>Calculated:</b> the search, no boat went out' : b!.glow > 0.3 ? `<b>Model:</b> drift, ${RUNS} runs on ocean current data${lights}` : sky
       : s.phase === 'dive' || s.phase === 'end' ? buoy : high ? sky : story;
     words.tag(text);
   }
@@ -83,13 +86,13 @@ export class Page {
   private buttons(s: Status): void {
     const want = s.phase === 'opening' && s.t > SHOTS[2] + 1.2 ? 'search' : s.phase === 'end' && s.t > 5.0 ? 'end' : '';
     words.acts(want, () => want === 'search' ? [['Search where it was last seen', () => this.story.search()]]
-      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Draw your own search', () => this.story.again()], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal()], ['Another real buoy. Can you beat the app?', () => { location.hash = '#/beat'; }]] : []);
+      : want === 'end' ? [['One buoy proves nothing. See all 173.', () => { location.hash = '#/proof'; }], ['Another real buoy. Can you beat the app?', () => { location.hash = '#/beat'; }], ['Draw your own search', () => this.story.again(), true], this.other(), ['What is real here', () => $<HTMLDialogElement>('notes').showModal(), true]] : []);
   }
 
   /** The next story, by its sea. */
   private other(): Act {
     const next = STAGES[(STAGES.findIndex((s) => s.key === this.meta.key) + 1) % STAGES.length];
-    return [next.title, () => { location.hash = next.key && `#/${next.key}`; }];
+    return [next.title, () => { location.hash = next.key && `#/${next.key}`; }, true];
   }
 
   private place(s: Status): void {

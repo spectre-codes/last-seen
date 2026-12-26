@@ -11,7 +11,7 @@ const KM_PER_M = 1e-3;
 const COMMON = /* glsl */ `
 precision highp sampler3D;
 uniform vec3 uCam, uF, uR, uU; uniform vec2 uRes; uniform float uTan, uTime, uGlow, uLampI, uOwn, uDawn, uSunrise;
-uniform vec2 uLamp, uDawnDir; uniform float uLook;   // 0: soft teal glow; 1: look v5, every run a speck on blue water
+uniform vec2 uLamp, uDawnDir; uniform float uLook;   // 0: soft teal glow; 1: every run a speck on blue water
 uniform sampler3D uN3; uniform sampler2D uN2, uDrift, uNear, uWide;
 uniform vec4 uDriftAt;            // middle of the counting grid (km), 1 / its width, 1 / the count in its fullest cell
 uniform vec4 uNearAt, uWideAt;    // the two satellite pictures: middle (km), 1 / width, 1 / height
@@ -42,6 +42,8 @@ float awake(vec2 dir) { return 0.35 + 0.65 * pow(0.5 + 0.5 * dot(normalize(dir +
 // The haze at the horizon: the faint glow of the night air, and the first light.
 float toward(vec2 dir) { return pow(max(0.0, dot(normalize(dir + 1e-6), uDawnDir)), 5.0); }
 vec3 haze(vec3 d) { return vec3(0.0072, 0.0150, 0.0235) + uDawn * awake(d.xy) * vec3(0.046, 0.070, 0.094) + uSunrise * toward(d.xy) * vec3(0.30, 0.135, 0.050); }
+// 1 in the last shot, 5 km up, where one looks along the clouds instead of down on them: the night air is thicker that way.
+float along() { return uLook * (1.0 - smoothstep(5.0, 18.0, uCam.z)); }
 `;
 
 const CLOUDS = /* glsl */ `${COMMON}
@@ -84,6 +86,7 @@ void main() {
     float b_ = (RE + uCam.z) * d.z, q = (uCam.z - B0) * (uCam.z + B0 + 2.0 * RE); a = -b_ + sqrt(b_ * b_ - q); b = a + 60.0;
   }
   a = max(a, 0.0); if (b < 0.0) b = a + 140.0; b = min(b, a + 110.0);
+  float far = 0.0, hit = 1e-5;   // how far off the cloud is that this ray meets
   float t = a, T = 1.0, N = float(uSteps), st = (b - a) / (N * 0.6); vec3 C = vec3(0.0);
   t += max(st, 0.10) * (0.35 * ign(gl_FragCoord.xy) + 0.65 * ns(gl_FragCoord.xy * 0.37));
   for (int i = 0; i < uSteps && t < b; i++) {
@@ -102,11 +105,12 @@ void main() {
       L += uSunrise * vec3(0.20, 0.095, 0.045) * lee * (0.2 + hh);
       L += mix(TEAL * 0.10, vec3(0.12, 0.42, 0.72) * 0.045, uLook) * uGlow * dens(p.xy) * exp(-hh * 4.0);
       float ld = length(p - vec3(uLamp, 0.05)); L += WARM * uLampI * 0.05 / (1.0 + ld * ld * 2.0);
-      float al = 1.0 - exp(-q * dt * 2.6); C += T * al * L; T *= 1.0 - al; if (T < 0.02) break;
+      float al = 1.0 - exp(-q * dt * 2.6); far += T * al * t; hit += T * al; C += T * al * L; T *= 1.0 - al; if (T < 0.02) break;
     }
     t += dt * (q > 0.004 ? 0.75 : 1.15);
   }
-  float hz = 1.0 - exp(-pow(a / 420.0, 1.5)); C = mix(C, haze(d) * (1.0 - T), hz);
+  float k = along(), away = mix(a, far / hit, k), hz = 1.0 - exp(-pow(away / mix(420.0, 62.0, k), 1.5)); C = mix(C, haze(d) * (1.0 - T), hz);
+  float gone = k * smoothstep(38.0, 96.0, away); C *= 1.0 - gone; T = mix(T, 1.0, gone);
   o = vec4(C, T);
 }`;
 
@@ -156,7 +160,7 @@ void main() {
       vec2 dv = normalize(uCam.xy - uLamp), lp = p - uLamp; float al = dot(lp, dv), pe = dot(lp, vec2(-dv.y, dv.x));
       C += WARM * uLampI * uLook * 0.055 * smoothstep(-0.1, 0.25, al) * exp(-max(al, 0.0) / 1.7) * exp(-pe * pe / (0.03 + 0.05 * max(al, 0.0))) * max(0.0, 0.35 + 13.0 * rel);
     }
-    float hz = 1.0 - exp(-pow(t / 470.0, 1.7)); C = mix(C, haze(d), hz);
+    float hz = 1.0 - exp(-pow(t / mix(470.0, 150.0, along()), 1.7)); C = mix(C, haze(d), hz);
   } else {
     float e = (asin(d.z) + acos(RE / (RE + uCam.z))) * 57.2958; e = max(e, 0.0);
     C = vec3(0.0100, 0.0215, 0.0310) * exp(-e / 0.8) + vec3(0.0040, 0.0078, 0.0092) * exp(-e / 6.0) + vec3(0.0004, 0.0006, 0.0011);
@@ -262,7 +266,7 @@ export interface AboveLight {
   /** The search boat's small cold light. */ boat: readonly [number, number]; boatI: number;
   /** The even light on the water in the visitor's own search, and where it is centred. */ own: number; pool: readonly [number, number];
   /** How much of the visitor's and of the app's searched water shows. */ cut: readonly [number, number];
-  /** 0: the soft glow; 1: look v5, where every run is a speck of light. */ look?: number;
+  /** 0: the soft glow; 1: every run is a speck of light. */ look?: number;
   /** First light at the horizon, cold. */ dawn: number;
   /** The Sun about to come up: the one warm sky in the film. */ sunrise: number;
   /** Where the clouds are opened so that the water can be seen: from, to, and how far round that line, km. */

@@ -31,6 +31,8 @@ const RUNS = (c: Cloud): string => /* glsl */ `
 /** The counting grid, cells to a side, and the width of its smoothing in cells: a little under one km after 24 hours. */
 export const GRID = 256;
 export const BLUR = 2.2;
+/** Side of the small picture in which drawn lights are counted: a few runs to each cell. */
+const TALLY = 64;
 /** Half the width of the grid, km, for runs this far apart. */
 const halfWidth = (std: readonly [number, number]): number => Math.max(1.5, 5.2 * Math.max(...std));
 
@@ -123,13 +125,16 @@ export class Glow {
 }
 
 /**
- * Look v5: each of the 100,000 runs is one speck of light, drawn where that run is. Many together make bright water. A run
+ * Each of the 100,000 runs is one speck of light, drawn where that run is. Many together make bright water. A run
  * goes out when the boat has passed within its sight of 2 km: it is asked at its own place, on the same map as the dark water.
  * How bright a single speck is, is drawing: a fixed number for each run, and the waves. Where it lies is the model.
  */
 export class Specks {
   readonly mesh: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly u: Uniforms;
+  /** The same runs through the same tests, but each one adds 1 to a cell of a small picture instead of lighting the sea. */
+  private readonly tally = new THREE.Scene();
+  private readonly sums = target(TALLY, TALLY);
 
   /** `above`: the uniforms of the view from above. Clouds, noise, glow and searched water are shared with it. */
   constructor(cloud: Cloud, origin: THREE.IUniform<THREE.Vector2>, res: THREE.IUniform<THREE.Vector2>, above: Uniforms) {
@@ -137,8 +142,8 @@ export class Specks {
       uPos: uni(cloud.texture), uOrigin: origin, uLift: uni(0), uStep: uni(cloud.steps), uRes: res, uGain: uni(0), uMany: uni(1),
       uCl: above.uCl, uN2: above.uN2, uTime: above.uTime, uDrift: above.uDrift, uDriftAt: above.uDriftAt, uSearched: above.uSearched, uSearchedAt: above.uSearchedAt, uDawn: above.uDawn,
     };
-    this.mesh = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 3), 3)), new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    const make = (counting: boolean): THREE.ShaderMaterial => new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, defines: counting ? { COUNT: 1 } : {},
       vertexShader: /* glsl */ `${RUNS(cloud)}
         uniform float uStep, uTime, uGain, uMany, uDawn; uniform vec2 uRes; uniform vec4 uDriftAt; uniform vec3 uSearchedAt; uniform sampler2D uCl, uN2, uDrift, uSearched;
         out vec3 vC; out float vS;
@@ -150,6 +155,11 @@ export class Specks {
           vec2 su = (p - uSearchedAt.xy) * uSearchedAt.z + 0.5;
           float on = 1.0 - smoothstep(0.35, 0.65, textureLod(uSearched, su, 0.0).g); if (on <= 0.0) return;   // 0.5 is 2 km from the boat's way
           vec4 q = projectionMatrix * v; vec2 s = q.xy / q.w; if (max(abs(s.x), abs(s.y)) > 1.02) return;
+          float clear = textureLod(uCl, s * 0.5 + 0.5, 0.0).a;
+          #ifdef COUNT   // drawn: in the picture, not in searched water, and not behind a cloud
+          if (max(abs(s.x), abs(s.y)) > 1.0 || on < 0.5 || clear < 0.5) { gl_Position = vec4(9.0); return; }
+          gl_Position = vec4((vec2(gl_VertexID % ${TALLY}, (gl_VertexID / ${TALLY}) % ${TALLY}) + 0.5) / ${(TALLY / 2).toFixed(1)} - 1.0, 0.0, 1.0); return;
+          #endif
           float g = textureLod(uDrift, (p - uDriftAt.xy) * uDriftAt.z + 0.5, 0.0).r * uDriftAt.w;
           float w = textureLod(uN2, p * vec2(0.10, 0.17) + uTime * vec2(0.0009, 0.0016), 0.0).x * 0.5 + textureLod(uN2, p.yx * vec2(0.52, 0.31) - uTime * vec2(0.003, 0.002), 0.0).y * 0.5;
           float tw = 0.5 + 0.5 * sin(uTime * (0.7 + 1.3 * lot.x) + lot.y * 6.2832), rare = pow(lot.y, 6.0);
@@ -158,14 +168,39 @@ export class Specks {
           vS = clamp((0.60 + 0.30 * rare) * pow(k, 0.12) * px, 0.55, 1.25);
           gl_Position = vec4(s, 0.0, 1.0); gl_PointSize = ceil(vS * 5.0) + 1.0;
           vec3 col = mix(vec3(0.10, 0.36, 0.95), vec3(0.50, 0.86, 1.0), smoothstep(0.02, 0.80, g));
-          vC = col * I * on * shown * uGain * textureLod(uCl, s * 0.5 + 0.5, 0.0).a * min(k, 1.35) * 0.36 / (vS * vS) * px * px * exp(-z / 420.0);
+          vC = col * I * on * shown * uGain * clear * min(k, 1.35) * 0.36 / (vS * vS) * px * px * exp(-z / 420.0);
         }`,
       fragmentShader: /* glsl */ `precision highp float; in vec3 vC; in float vS; layout(location = 0) out vec4 o;
-        void main() { vec2 q = (gl_PointCoord - 0.5) * (ceil(vS * 5.0) + 1.0) * vec2(0.80, 1.15); o = vec4(vC * exp(-dot(q, q) / (vS * vS)), 1.0); }`,
-    }));
+        void main() {
+          #ifdef COUNT
+          o = vec4(1.0); return;
+          #endif
+          vec2 q = (gl_PointCoord - 0.5) * (ceil(vS * 5.0) + 1.0) * vec2(0.80, 1.15); o = vec4(vC * exp(-dot(q, q) / (vS * vS)), 1.0); }`,
+    });
+    const runs = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Uint8Array(cloud.count * 3), 3));
+    this.mesh = new THREE.Points(runs, make(false));
+    const twin = new THREE.Points(runs, make(true));
+    twin.frustumCulled = false;
+    this.tally.add(twin);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
+  }
+
+  /** How many runs this camera sees as lights right now. The answer comes a few frames later, so that no picture waits for it. */
+  async count(renderer: THREE.WebGLRenderer, cam: THREE.Camera): Promise<number> {
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.sums);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(this.tally, cam);
+    const px = new Uint16Array(TALLY * TALLY * 4);
+    const read = renderer.readRenderTargetPixelsAsync(this.sums, 0, 0, TALLY, TALLY, px);
+    renderer.setRenderTarget(before);
+    await read;
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) n += Math.round(THREE.DataUtils.fromHalfFloat(px[i]));
+    return n;
   }
 }
 

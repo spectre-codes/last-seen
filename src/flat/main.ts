@@ -41,7 +41,7 @@ export async function start(why: Why, retry: boolean): Promise<void> {
 
   const again = retry ? (): void => { const to = new URL(location.href); to.searchParams.delete('plain'); location.replace(to); } : null;
   const go = (hash: string) => (): void => { location.hash = hash; };
-  const film = new FlatFilm(answer, meta, __FILM__ && stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Plan a search', go('#/search')], ['What is real here', () => dialog.showModal()], ['Another real buoy. Can you beat the app?', go('#/beat')]], again);
+  const film = new FlatFilm(answer, meta, __FILM__ && stage.key === '', () => [['One buoy proves nothing. See all 173.', go('#/proof')], ['Another real buoy. Can you beat the app?', go('#/beat')], ['Plan a search', go('#/search'), true], ['What is real here', () => dialog.showModal(), true]], again);
 
   /** The parts that are drawn on the map show the canvas; the film shows its poster. */
   const map = (on: boolean): void => { canvas.hidden = !on; };

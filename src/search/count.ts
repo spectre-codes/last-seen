@@ -5,7 +5,8 @@ import type { Pt } from '../model/track.ts';
 export const N = 144;
 export interface Counted { x: number; y: number; half: number }
 
-export function countRuns(out: Float32Array, runs: number, place: (i: number) => Pt, weight: (i: number) => number, { x, y, half }: Counted): void {
+/** Returns the count in the fullest cell. With `least`, a count that stays under it is drawn that much darker. */
+export function countRuns(out: Float32Array, runs: number, place: (i: number) => Pt, weight: (i: number) => number, { x, y, half }: Counted, least = 0): number {
   let a = new Float32Array(N * N);
   for (let i = 0; i < runs; i++) {
     const p = place(i);
@@ -20,5 +21,7 @@ export function countRuns(out: Float32Array, runs: number, place: (i: number) =>
   }
   let top = 0;
   for (const v of a) if (v > top) top = v;
-  for (let i = 0; i < a.length; i++) out[i] = top ? a[i] / top : 0;
+  const one = Math.max(top, least);
+  for (let i = 0; i < a.length; i++) out[i] = one ? a[i] / one : 0;
+  return top;
 }

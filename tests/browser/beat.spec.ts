@@ -68,8 +68,8 @@ test('the film ends with it', async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.ready === 'yes');
   await page.evaluate(() => { const w = window as unknown as Win & { lastSeen: { tale: { phase: string; t: number; skip(): void } } }; w.lastSeen.tale.skip(); for (let n = 0; n < 6000 && !(w.lastSeen.tale.phase === 'end' && w.lastSeen.tale.t > 6); n++) w.frame(1 / 30, false); for (let n = 0; n < 4; n++) w.frame(0.001); });
   await page.waitForTimeout(700);
-  await expect(page.locator('#acts button').last()).toHaveText('Another real buoy. Can you beat the app?');
-  await page.locator('#acts button').last().click();
+  await expect(page.locator('#acts > button').nth(1)).toHaveText('Another real buoy. Can you beat the app?');
+  await page.locator('#acts > button').nth(1).click();
   await page.waitForFunction(() => !!(window as unknown as Win).lastSeen.beat.round);
   await run(page, 1);
   await expect(say(page)).toContainText('A real buoy was last seen here.');

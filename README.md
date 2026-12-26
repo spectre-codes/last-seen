@@ -1,12 +1,12 @@
 # LAST SEEN
 
-[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 81 unit tests and 44 browser tests
+[![Test, build and deploy](https://github.com/spectre-codes/last-seen/actions/workflows/deploy.yml/badge.svg)](https://github.com/spectre-codes/last-seen/actions) 83 unit tests and 57 browser tests
 
 **A boat is missing. You have one boat and one tank of diesel. Where do you look?**
 
 LAST SEEN works out where the sea carried a drifting boat and turns that into a search that fits your fuel. It is tested on real NOAA drifting buoys, and your browser runs the test on the 173 buoys of 2026 again.
 
-**Live:** [spectre-codes.github.io/last-seen](https://spectre-codes.github.io/last-seen/) · **Video:** {{link}} · **Sealed predictions:** {{link to last-seen-sealed}}
+**Live:** [spectre-codes.github.io/last-seen](https://spectre-codes.github.io/last-seen/) · **Sealed predictions:** [last-seen-sealed](https://github.com/spectre-codes/last-seen-sealed)
 
 > **Call the coast guard or rescue service first.** This is a student project. It has never been used on a real missing boat.
 
@@ -69,7 +69,7 @@ The earlier 2022 test ran on a copy of the model, not on the app. A check showed
 
 1. Read hourly currents at the last position and at four points around it.
 2. Move the boat in half-hour steps for 24 hours. One number, 1.15 times the current, was tuned on the 55 buoys and then locked.
-3. Do that 100,000 times with small random errors. The glow in the film shows how unsure the answer is.
+3. Do that 100,000 times with small random errors. In the film each run becomes one small light. The wider they are spread, the less sure the answer is.
 4. Travel to the predicted place and search in a growing square until the tank is empty.
 
 The search tool also keeps fuel for the way home and a reserve, and gives headings and minutes instead of GPS points, because the search boat drifts with the same water. In our simulation with a 15 km/h boat and a target that keeps drifting, a pattern steered by compass finds 80 and the same pattern on fixed GPS points 67.
@@ -80,7 +80,7 @@ Everything runs in the browser, drawn live with three.js and WebGL2. There is no
 
 | | |
 |---|---|
-| **The film** (`#/`) | One story in 78 seconds, about NOAA buoy 7810887, which drifted 69.7 km. |
+| **The film** (`#/`) | One story in 81 seconds, about NOAA buoy 7810887, which drifted 69.7 km. |
 | **Two more days** (`#/pacific`, `#/atlantic`) | In the Pacific the app finds the buoy. In the North Atlantic it is 107.5 km off, its worst miss of all, and finds nothing. All three were chosen to tell a story; the proof is in the next row. |
 | **All 173 buoys** (`#/proof`) | Drawn from one starting point, found and not found. Under them the drifts of 2022. |
 | **Beat the app** (`#/beat`) | One of the 173, drawn at random, misses included. You tap once where you would search, and all three searches stand side by side. |

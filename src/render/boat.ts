@@ -4,6 +4,7 @@ import meta from '../data/boat.json';
 import { ATMO_GLSL, SUNLIGHT_GLSL } from './atmosphere.ts';
 import { WATER_GLSL } from './buoy.ts';
 import { HEMI_GLSL } from './env.ts';
+import { withHandle } from './can.ts';
 import { DROP, HOOK, lantern, pole } from './lantern.ts';
 import { mulberry32 } from '../model/cloud.ts';
 import type { Ocean } from './ocean.ts';
@@ -281,7 +282,7 @@ export class Boat {
       q.setIndex(new THREE.BufferAttribute(part(buf, `${n}Idx`), 1));
       return q;
     };
-    this.shell = new THREE.Mesh(geo('can'), mat(CAN_VERT, SHELL_FRAG));
+    this.shell = new THREE.Mesh(withHandle(geo('can'), meta.can), mat(CAN_VERT, SHELL_FRAG));
     this.pole = new THREE.Mesh(pole(meta.scale), body.material);
     this.lamp = new THREE.Mesh(lantern(meta.scale), body.material);
     this.lamp.matrixAutoUpdate = false;

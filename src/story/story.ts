@@ -34,8 +34,8 @@ export interface Parts {
   world: World; boat: Boat; float: Buoy; daylight: Daylight; answer: Answer; reveal: Reveal; stage: Stage;
   /** The visitor's route, the part of it still to come, and the app's route. Only the second is ever drawn as a line. */
   judge: Track; planned: Track; app: Track; glow: Glow; strips: Strips;
-  /** Look v5: the runs as single lights. Without it the film keeps the soft glow throughout. */
-  specks: Specks | null;
+  /** The runs as single lights, in the two shots where the page asks and where it answers. */
+  specks: Specks;
 }
 
 /** What the page (text, sound) needs to know each frame. */
@@ -44,6 +44,8 @@ export interface Status {
   /** Hours the missing boat has been adrift, in its own shot. */
   hours: number;
   buoyLit: boolean; mine: Verdict | null; skipped: boolean;
+  /** How many runs are drawn as lights in this shot, counted in the picture; null while there are none, or not all yet. */
+  lights: number | null;
   /** The visitor is drawing a search of their own. */
   own: boolean;
   /** Height of the Sun, degrees. */
@@ -52,8 +54,10 @@ export interface Status {
   dt: number;
 }
 
-/** The three shots of the opening start at these seconds. */
+/** The three shots of the opening start at these seconds. The third begins close on the can and draws back to the seat. */
 export const SHOTS = [0, 3, 6] as const;
+/** Seconds into the third shot at which it draws back, and at which it rests. */
+const BACK = [0.7, 3.0] as const;
 const RISE_S = 4.6;
 /** Vertical field of view from above: a longer lens, 48 degrees across on a wide screen. */
 const LENS = 28.2;
@@ -73,7 +77,7 @@ const DIVE_S = 5.0;
 /** The fall, as shares of the height it starts from in the first half, then metres. */
 const fall = (from: number): ((t: number) => number) => lift([[0, from], [1.3, from * 0.78], [2.3, from * 0.42], [3.0, Math.min(3_800, from * 0.2)], [3.5, Math.min(520, from * 0.05)], [4.2, 18], [DIVE_S, 1.2]]);
 
-/** Look v5, "It was here": km across at the find, degrees down to it, how far from the middle it stands (left is minus), and the tilt up. */
+/** "It was here": km across at the find, degrees down to it, how far from the middle it stands (left is minus), and the tilt up. */
 const LOW = { wide: 16, down: 14.8, side: 0.09, raise: 3.9 } as const;
 
 const aspect = (w: World): number => w.camera.aspect;
@@ -105,6 +109,7 @@ export class Story {
   /** How far the view from above was turned to put the lamp where the boat's lamp stood, radians. */
   private readonly turned = { heading: 0, pitch: 0 };
   private fadeT = 0;
+  private counted: { shot: string; n: number | null } = { shot: '', n: null };
   /** What the search view is centred on, km. It follows the route when it nears the edge of the screen. */
   private pan: Pt = [0, 0];
   /** The way your boat points, with the low Sun off its port bow, and the way the view over your own search faces. */
@@ -211,7 +216,7 @@ export class Story {
     return {
       phase: this.phase, t: this.t, fuelKm: TANK_KM - this.run, plannedKm: this.plannedKm, beat: this.beat, alt: this.cam.alt,
       engine: this.engine, boatPitch: this.p.boat.pose.pitch, hours: this.phase === 'lost' ? this.p.stage.hours(this.t) : this.phase === 'above' && this.p.boat.u.uPaint.value > 0 ? this.p.answer.hours : 0,
-      buoyLit: (this.beat?.marker ?? 0) > 0, mine: this.mine, skipped: this.skipped, own: this.own, sunAlt: this.p.world.sunAlt, dt: this.dt,
+      buoyLit: (this.beat?.marker ?? 0) > 0, mine: this.mine, skipped: this.skipped, lights: this.counted.n, own: this.own, sunAlt: this.p.world.sunAlt, dt: this.dt,
     };
   }
 
@@ -281,6 +286,16 @@ export class Story {
     // Leaves the camera on the picture that shows, which is what the page's words are placed by.
     w.render(shot, this.time);
     w.look(this.cam);
+    this.countLights();
+  }
+
+  /** Counts the lights once in each of the two shots, as soon as all are lit and the camera has come to rest. */
+  private countLights(): void {
+    const { at } = this.p.reveal;
+    const shot = this.phase !== 'above' ? '' : this.t > at.ask + 0.7 && this.t < at.app - 0.3 ? 'ask' : this.t > at.marker + 0.6 ? 'here' : '';
+    if (shot === this.counted.shot) return;
+    const mine = this.counted = { shot, n: null as number | null };
+    if (shot) this.p.specks.count(this.p.world.renderer, this.p.world.camera).then((n) => { mine.n = n; }, () => {});
   }
 
   /** One frame with everything in it, near and far, to get every shader ready and to time the graphics card. */
@@ -370,11 +385,22 @@ export class Story {
     };
   }
 
-  /** Close on the can, which stands to the right so that the words have the left. */
+  /** Close on the can, which stands to the right so that the words have the left. On a phone it stands in the middle, from further off. */
   private atCan(t: number): Cam {
     const { can } = BOAT_META;
     const k = this.calm ? 0 : t;
-    return this.aboard([can.x + 0.30 - 0.010 * k, can.y + 0.47 - 0.008 * k, can.z - 1.02 + 0.022 * k], [can.x + 0.235, can.y + 0.185, can.z], 42);
+    const p = smooth(1.3, 0.6, aspect(this.p.world));
+    return this.aboard([can.x + 0.30 - 0.010 * k - 0.12 * p, can.y + 0.47 - 0.008 * k + 0.16 * p, can.z - 1.02 + 0.022 * k - 0.55 * p], [can.x + lerp(0.235, 0.03, p), can.y + lerp(0.185, 0.10, p), can.z], 42);
+  }
+
+  /** The first screen at rest: the horizon, the Sun on the water, the bow and the whole can. */
+  private resting(dt: number): Cam { return this.seat(dt, -7); }
+
+  /** From the can back to the seat in the stern. Without moving pictures it starts there. */
+  private drawBack(t: number, dt: number): Cam {
+    const rest = this.resting(dt);
+    const k = this.calm ? 1 : smooth(BACK[0], BACK[1], t);
+    return k >= 1 ? rest : between(this.atCan(t), rest, k);
   }
 
   /** A camera that sees `at` (km) with `wide` km across the picture, `down` degrees below level. */
@@ -408,7 +434,7 @@ export class Story {
           const [x, y] = [0.9 + Math.sin(heading) * go, 0.55 + Math.cos(heading) * go];
           return { x, y, alt: this.water(x, y, dt, 2.2) + 1.15, heading: heading + 0.01 * t, pitch: -3.4 * RAD, roll: 0.012 * Math.sin(t * 1.3), fov: 52 };
         }
-        return t < SHOTS[2] ? this.seat(dt, lerp(-6, -8, ramp(SHOTS[1], SHOTS[2], t))) : this.atCan(Math.min(t - SHOTS[2], 9));
+        return t < SHOTS[2] ? this.seat(dt, lerp(-6, -8, ramp(SHOTS[1], SHOTS[2], t))) : this.drawBack(t - SHOTS[2], dt);
       }
       case 'rise': {
         // Straight up and back, with the boat in the middle of the picture all the way.
@@ -502,13 +528,12 @@ export class Story {
     this.turned.pitch = cam.pitch - p0;
   }
 
-  /** Look v5 ends 5 km above the find. After a miss the view stays wide, to show how far off the search was. */
-  private get close(): boolean { return this.p.specks !== null && this.p.answer.app.found; }
+  /** The view from above ends 5 km over the find. After a miss the view stays wide, to show how far off the search was. */
+  private get close(): boolean { return this.p.answer.app.found; }
   /** The last dive may start below the usual heights for changing the picture. Then it changes on the way down. */
   private get handover(): Span { return this.phase === 'dive' && this.close ? [900, 4_000] : HANDOVER; }
-  /** Look v5, 0..1: while the page asks where you would look, and again when the real position shows. */
+  /** 0..1, single lights instead of the glow: while the page asks where you would look, and again when the real position shows. */
   private lookFive(t: number): number {
-    if (!this.p.specks) return 0;
     const { at } = this.p.reveal;
     return Math.max(smooth(at.ask - 0.5, at.ask + 0.6, t) * (1 - smooth(at.app - 0.3, at.app + 1.4, t)), smooth(at.stop - 0.2, at.marker + 0.4, t));
   }
@@ -544,7 +569,7 @@ export class Story {
     // While the app searches, the view turns towards the side the day comes from.
     const turn = this.p.stage.turn * RAD * smooth(at.app - 0.5, at.marker + 1.5, t);
     const down = lerp(lerp(lerp(17, 18.5, out), 19.5, near), this.close ? LOW.down : 25, last);
-    // Look v5 ends looking along the way the boat came, so that the water it has searched lies in front of the find.
+    // It ends looking along the way the boat came, so that the water it has searched lies in front of the find.
     const heading = lerpAngle(this.p.stage.drift * RAD + turn + 0.010 * glide, Math.atan2(P[0], P[1]) - 5 * RAD, low);
     const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide, heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
     // Let go of the lamp's place in the picture slowly, once it moves.
@@ -596,10 +621,15 @@ export class Story {
     const r = lerp(3.1, 1.75, smooth(DIVE_S - 0.5, DIVE_S + 14, k)) / 1000;
     // On a phone held upright the result stands at the top and the buttons at the foot: the buoy goes between them.
     const phone = smooth(0.9, 0.6, aspect(this.p.world));
-    const low = 3 * phone;
     const x = truth[0] - Math.sin(look) * r;
     const y = truth[1] - Math.cos(look) * r;
-    return { x, y, alt: this.water(x, y, dt, 3, look) + lerp(0.62, 0.46, smooth(DIVE_S, DIVE_S + 14, k)) + 0.12 * phone, heading: look - 6.5 * RAD, pitch: (-3.6 - low) * RAD, roll: 0, fov: 40 };
+    const alt = this.water(x, y, dt, 3, look) + lerp(0.62, 0.46, smooth(DIVE_S, DIVE_S + 14, k)) + 0.12 * phone;
+    // The buoy rides waves higher than itself. The eyes follow it as far as is needed to keep all of it in the picture: in calm
+    // water they hardly move. The band is in degrees up from the middle; on a phone it ends at the words and at the buttons.
+    const at = Math.atan2(this.p.world.ocean.heightAt(truth[0] * 1000, -truth[1] * 1000, this.time) - alt, r * 1000) / RAD;
+    const [mid, half] = [-1, lerp(11, 12.5, phone)];
+    const seen = mid + half * Math.tanh((at + 3.6 + 3 * phone - mid) / half);
+    return { x, y, alt, heading: look - 6.5 * RAD, pitch: (at - seen) * RAD, roll: 0, fov: 40 };
   }
 
   // ------------------------------------------------------------ what lies on the water
@@ -613,7 +643,7 @@ export class Story {
     const flicker = 1 + 0.05 * Math.sin(this.time * 9.1) + 0.04 * Math.sin(this.time * 23.7);
     const own = b ? 0 : 1;
     const five = b ? this.lookFive(t) : 0;
-    if (this.p.specks) this.light5(this.p.specks, five, t);
+    this.single(five, t);
     let [strength, lampI, lamp]: [number, number, Pt] = [0, 0, [0, 0]];
     if (b) {
       const step = (b.hour / answer.hours) * 24;
@@ -645,8 +675,9 @@ export class Story {
     };
   }
 
-  /** The runs as single lights: all of them in the two shots of look v5, a few dim ones while the app searches. */
-  private light5(s: Specks, five: number, t: number): void {
+  /** The runs as single lights: all of them in two shots, a few dim ones while the app searches. */
+  private single(five: number, t: number): void {
+    const s = this.p.specks;
     const { at } = this.p.reveal;
     const few = this.phase === 'above' ? smooth(at.app - 0.3, at.app + 1.4, t) * 0.03 : 0;
     s.u.uMany.value = Math.max(few, five >= 0.999 ? 1.02 : five * five);

@@ -1,6 +1,9 @@
 // The three places where the page writes over the picture: one sentence, one large number, one tag. And the row of buttons.
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-export type Act = readonly [label: string, run: () => void];
+/** The first question, the same in the live and in the plain version. */
+export const ASK = 'A boat is missing. One boat. One tank of diesel. Where would you look?';
+/** `small`: a quiet text link in a row of its own under the buttons. */
+export type Act = readonly [label: string, run: () => void, small?: boolean];
 
 class Words {
   private sayShown = '';
@@ -52,14 +55,19 @@ class Words {
     row.classList.add('off');
     row.inert = true;
     this.actSwap = window.setTimeout(() => {
-      const set = make().map(([label, run], i) => {
+      const more = document.createElement('p');
+      more.className = 'more';
+      const set: HTMLElement[] = make().flatMap(([label, run, small], i) => {
         const e = document.createElement('button');
         e.type = 'button';
         e.textContent = label;
         if (i === 0) e.className = 'main';
         e.addEventListener('click', run);
-        return e;
+        if (!small) return [e];
+        more.append(e);
+        return [];
       });
+      if (more.childElementCount) set.push(more);
       row.replaceChildren(...set);
       row.inert = false;
       // An empty row stays hidden, so the next buttons can fade in.

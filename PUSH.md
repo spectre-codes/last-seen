@@ -9,22 +9,22 @@ You run these yourself. No agent has pushed anything or logged in anywhere.
 
 ## 2. Look before you push
 
-The version to publish is the tag `safe-1`, commit `6a7bf49`. It was cloned into an empty folder, tested, built and opened at four screen sizes.
+The version to publish is the tag `safe-2`. It was cloned into an empty folder, tested, built and opened at four screen sizes, and in Firefox. The older `safe-1` (`6a7bf49`) stays as it is, in case you want to go back.
 
 ```
 cd ~/Projects/GenHacks/last-seen
-git log --oneline -1 safe-1      # must say: 6a7bf49 Sealed rounds: open an earlier round, ...
+git log --oneline -1 safe-2      # must end with: Final round: one light for each run, a calmer first screen, ...
 ```
 
 ## 3. Push
 
-This publishes exactly `safe-1`. It does not matter which branch is open or whether work is going on: nothing in the folder changes, and nothing newer than the tag goes out.
+This publishes exactly `safe-2`. It does not matter which branch is open or whether work is going on: nothing in the folder changes, and nothing newer than the tag goes out.
 
 ```
-git push origin safe-1:refs/heads/main
+git push origin safe-2:refs/heads/main
 ```
 
-Git asks for a user name (`spectre-codes`) and a password. The password is a **personal access token**, not your GitHub password: https://github.com/settings/tokens, "Fine-grained", only this repo, permissions "Contents: read and write" and "Workflows: read and write" (the push contains a workflow file).
+It sends about 27 MB, half of it the recorded film, so it can take a few minutes. Git asks for a user name (`spectre-codes`) and a password. The password is a **personal access token**, not your GitHub password: https://github.com/settings/tokens, "Fine-grained", only this repo, permissions "Contents: read and write" and "Workflows: read and write" (the push contains a workflow file).
 
 If the push is rejected because the repo already holds other commits, stop there. Do not use `--force`.
 
@@ -48,10 +48,10 @@ node scripts/open_build.mjs /tmp/public.png https://spectre-codes.github.io/last
 
 ## 6. A later version
 
-Each version that may go public gets its own tag (`safe-2`, and so on), named in this file after all tests have passed on it. The command stays the same with the new tag:
+Each version that may go public gets its own tag (`safe-3`, and so on), named in this file after all tests have passed on it. The command stays the same with the new tag:
 
 ```
-git push origin safe-2:refs/heads/main
+git push origin safe-3:refs/heads/main
 ```
 
 If a push breaks the page: in the Actions tab open the last good run of "Test, build and deploy" and press "Re-run all jobs". That puts the earlier version back without touching the code.

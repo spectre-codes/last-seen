@@ -77,10 +77,8 @@ const cloud = simulateCloud(world.renderer, answer.prepared, 400, 250, 20261225)
 const few = simulateCloudCpu(answer.prepared, 4000, 7, cloud.steps);
 const stats = Array.from({ length: cloud.steps + 1 }, (_, k) => cloudStats(few, 4000, k * 8000));
 const glow = new Glow(cloud, stats, (h) => ({ xy: readCloudLayer(world.renderer, cloud, h), stride: 2 }));
-// Look v5 waits for a decision: ?look=5 shows it in two shots, without it the film is as it was.
-const v5 = q.get('look') === '5';
-const reveal = new Reveal(answer, TANK_KM, stage.under, v5);
-const specks = v5 ? new Specks(cloud, world.origin, world.res, world.above.u) : null;
+const reveal = new Reveal(answer, TANK_KM, stage.under);
+const specks = new Specks(cloud, world.origin, world.res, world.above.u);
 const line = (c: Vector3): Track => new Track(world.origin, world.res, c);
 const parts = {
   world, boat, float, answer, reveal, glow, specks, daylight: new Daylight(world, new Date(buoy.t_end), buoy.lat0, buoy.lon0, stage.shiftH), stage,
@@ -88,7 +86,7 @@ const parts = {
 };
 parts.strips = new Strips([parts.judge, parts.app]);
 world.marks.add(parts.planned.mesh);
-if (specks) world.marks.add(specks.mesh);
+world.marks.add(specks.mesh);
 
 const tale = new Story(parts);
 tale.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -185,6 +183,7 @@ addEventListener('resize', resize);
 resize();
 parts.daylight.set(parts.daylight.morning(5), { x: 0, y: 0, alt: 2, pitch: 0 });
 glow.update(world.renderer, 12);
+specks.count(world.renderer, world.camera).catch(() => {}); // so that its shader is ready before the film needs it
 governor.start(world.warm(tale.trial()));
 const rooms = new Rooms(film, others, canvas, stage);
 
@@ -246,5 +245,5 @@ const tick = (now: number): void => {
 // ?step hands the clock to a script, for frame-exact screenshots and recordings.
 if (q.has('step')) Object.assign(window, { frame });
 else requestAnimationFrame(tick);
-Object.assign(window, { lastSeen: { proof, tool, rounds, beat, game, tale, world, governor, answer, cloud, reveal, glow, stats, QUALITY } });
+Object.assign(window, { lastSeen: { proof, tool, rounds, beat, game, tale, world, governor, answer, cloud, reveal, glow, specks, stats, QUALITY } });
 document.documentElement.dataset.ready = 'yes';

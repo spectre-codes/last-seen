@@ -40,12 +40,12 @@ export function notes(a: Answer, m: NotesMeta): string {
     </ul>
     <h2>Model</h2>
     <ul>
-      <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data for those 24 hours, with random errors sized on 55 other buoys. Where it is brighter, more runs end. Nothing else shapes it.</li>
+      <li>The glow is 100,000 runs of the drift model, computed in your browser from ocean current data for those 24 hours, with random errors sized on 55 other buoys. When the page asks where you would look, and again when the real position shows, it turns into small lights: each one is one run, drawn where that run ends. Where they stand closer together, more runs end. Nothing else shapes it. The number at the top counts the lights in the picture. The other runs lie outside it, under cloud, or in water that has been searched.</li>
       <li>This is a test on a day that was already past. It was not a prediction made in advance.</li>
     </ul>
     <h2>Calculated</h2>
     <ul>
-      <li>Both searches are calculated. No boat went out. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the runs that end there are taken out of the glow.</li>
+      <li>Both searches are calculated. No boat went out. Each has ${TANK_KM} km of fuel, starts at the last seen point and sees 2 km to each side. The app pays for its travel from the same tank. Water that has been looked at goes dark, and the lights of the runs that end there go out.</li>
       <li>${reach('The app', a.app)} ${reach('A search around the last seen point', a.aroundLastSeen)}</li>
       <li>The test assumes the target holds still while you search: ${TANK_KM} km is 8 hours at 15 km/h. A real one would not. Everything within 2 km counts as seen, and no fuel is kept for the way home. The search tool does keep it.</li>
     </ul>
@@ -77,7 +77,7 @@ export function notes(a: Answer, m: NotesMeta): string {
       <li>Never tested on a real boat. For everything but a buoy it adds wind, at rates measured at sea by others (${link('https://arxiv.org/abs/1111.1102', 'Breivik and Allen, 2008')}). The current data already holds some of the drift from waves, so a little may be counted twice.</li>
       <li>Steering by compass: the water carries the search boat and the target alike. In our simulation on the ${compass.buoys} buoys, with a boat of ${compass.speedKmh} km/h, a pattern steered by compass finds ${compass.compass} and the same pattern on fixed GPS points ${compass.gps}. A boat that catches much wind drifts away from the pattern.</li>
       <li>"In so many of 100 runs" is the model's own estimate. On the ${compass.buoys} buoys such estimates added up to ${Math.round(compass.expected)} finds. In truth it was ${compass.still}.</li>
-      <li>After a search that found nothing we assume that you would have seen it ${SEES * 10} times in 10 where you passed. That is a guess, and searches after the first are not tested. ${LIMIT.testedH} hours of drift is what we tested; the tool stops at ${LIMIT.driftH}.</li>
+      <li>After a search that found nothing we assume that you would have seen it ${SEES * 10} times in 10 where you passed. The glow that stays on the map at the end is counted with that. It is a guess, and searches after the first are not tested. ${LIMIT.testedH} hours of drift is what we tested; the tool stops at ${LIMIT.driftH}.</li>
       <li>The coast is simplified and there are no depths. It is not a chart. The Urdu is our own translation.</li>
     </ul>
 

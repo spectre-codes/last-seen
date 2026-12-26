@@ -2,7 +2,7 @@
 // same data as in the live version.
 import { checked } from '../proof/big.ts';
 import type { Answer } from '../story/answer.ts';
-import { words, type Act } from '../story/words.ts';
+import { ASK, words, type Act } from '../story/words.ts';
 import { verdict, type VerdictMeta } from '../story/verdict.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -48,10 +48,10 @@ export class FlatFilm {
     $('checked').classList.remove('off');
     $('skip').hidden = s !== 'play';
     words.number('');
-    words.tag(s === 'play' ? 'Recorded from the live app' : s === 'end' ? `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift` : '');
-    words.say(s === 'ask' ? 'A boat is missing. One boat. One tank of diesel. Where would you look?' : s === 'end' ? verdict(this.answer, this.meta, null, false) : '');
+    words.tag(s === 'play' ? 'Recorded from the live app' : s === 'end' ? `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift` : '<b>Drawn:</b> the boat, the sea');
+    words.say(s === 'ask' ? ASK : s === 'end' ? verdict(this.answer, this.meta, null, false) : '');
     words.acts(s, () => s === 'ask' ? [['Search where it was last seen', () => this.play()]]
-      : s === 'end' ? [...this.more().slice(0, -1), ...(this.recorded && !this.failed ? [['Watch the recorded film', () => this.play()] as Act] : []), ...(this.retry ? [['Try the live picture', this.retry] as Act] : []), ...this.more().slice(-1)] : []);
+      : s === 'end' ? [...this.more(), ...(this.recorded && !this.failed ? [['Watch the recorded film', () => this.play(), true] as Act] : []), ...(this.retry ? [['Try the live picture', this.retry, true] as Act] : [])] : []);
     $('checked').querySelector('a')!.textContent = checked();
   }
 }

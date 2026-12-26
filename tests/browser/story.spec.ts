@@ -181,7 +181,7 @@ test('no hidden jump: the camera moves on smoothly into the match cut and out of
 test('the glow: from the runs, inside the frame, 55 to 70% of its width, never white, and no other warm light', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page);
-  const { glow, app } = await beats(page);
+  const { glow, ask } = await beats(page);
   // Where the runs themselves are thickest, counted here in 6 km squares and weighted the way the picture weights them.
   const runs = await page.evaluate(async () => {
     const { cloud, world } = (window as unknown as { lastSeen: { cloud: unknown; world: { renderer: unknown } } }).lastSeen;
@@ -194,7 +194,8 @@ test('the glow: from the runs, inside the frame, 55 to 70% of its width, never w
     return [x / w, y / w] as const;
   });
   await page.evaluate(() => { const { tale } = (window as unknown as Win).lastSeen; for (let n = 0; n < 600 && tale.phase === 'opening'; n++) { (window as unknown as Win).frame(1 / 30, false); if (tale.t > 9.5) tale.search(); } });
-  for (const t of [glow + 0.3, (glow + app) / 2, app - 0.2]) {
+  // Until the page asks where you would look: from then on it is single lights (last_shots.spec.ts).
+  for (const t of [glow + 0.3, (glow + ask) / 2, ask - 0.6]) {
     await until(page, 'above', t);
     await pixels(page);
     const w = await warm(page);

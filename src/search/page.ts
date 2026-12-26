@@ -15,7 +15,8 @@ import { LIMIT, SEES, check, hoursNeeded, type Ask } from './plan.ts';
 import { read, show } from './position.ts';
 import { onLand } from './land.ts';
 import { NoSea, fetchSea, prepareSea, type Sea, type SeaData } from './sea.ts';
-import { DRIFT_S, type Search, type ToolTale } from './tale.ts';
+import { beside, type Box } from './room.ts';
+import { DRIFT_S, ROUTE_S, type Search, type ToolTale } from './tale.ts';
 import { clock, later, local, minutes, zone } from './words.ts';
 import { darkFrom, sunset } from './sun.ts';
 
@@ -40,7 +41,11 @@ export function fromHash(hash: string): Ask | null {
   return { lat, lon, seen: Date.parse(`${q.get('seen')}Z`), leave: Date.parse(`${q.get('leave')}Z`), harbour: pair(q.get('from')), speedKmh: n('kmh'), litres: n('l'), litresPerHour: n('lh'), reservePct: n('keep'), what: leeway(q.get('what') ?? '').key, sightKm: n('see') };
 }
 
+/** The label for what is left of the glow. */
+const LEFT = 3;
+
 export class SearchPage {
+  private put: { key: string; at: Pt | null } = { key: '', at: null };
   private asks: Ask[] = [EXAMPLE];
   private data: SeaData = SAMPLES.karachi.sea;
   /** The stored sample on the screen, if it is one; and whether this is practice, also after its point was moved. */
@@ -54,7 +59,8 @@ export class SearchPage {
   private run = 0;
 
   constructor(private readonly tool: ToolTale) {
-    this.labels = ['Last seen', 'Harbour', 'Start here'].map((t) => { const e = document.createElement('div'); e.className = 'label'; e.textContent = t; e.style.opacity = '0'; $('labels').append(e); return e; });
+    this.labels = ['Last seen', 'Harbour', 'Start here', 'Where it could still be if this search finds nothing'].map((t) => { const e = document.createElement('div'); e.className = 'label'; e.textContent = t; e.style.opacity = '0'; $('labels').append(e); return e; });
+    this.labels[LEFT].classList.add('long');
     $('call').innerHTML = CALL;
   }
 
@@ -132,10 +138,10 @@ export class SearchPage {
     words.number('');
     words.acts('', () => []);
     $('skip').hidden = this.mode !== 'plan' || tool.resting;
-    words.tag(this.mode === 'form' ? '' : `${this.practice ? '<b>Practice.</b> Not a rescue service.\n' : ''}${this.tool.t < DRIFT_S ? '<b>Model:</b> drift on ocean current and wind data' : '<b>Calculated:</b> the search, no boat went out'}`);
+    words.tag(this.mode === 'form' ? '' : `${this.practice ? '<b>Practice.</b> Not a rescue service.\n' : ''}${this.tool.t < ROUTE_S ? '<b>Model:</b> drift on ocean current and wind data' : '<b>Calculated:</b> the search, no boat went out'}`);
     if (this.mode === 'plan') {
       const again = tool.done.length > 1;
-      words.say(tool.resting ? '' : tool.t < DRIFT_S ? (again ? 'They keep drifting.' : 'Since it was last seen, it drifts.') : 'One boat, one tank, and home again.');
+      words.say(tool.resting ? '' : tool.t < DRIFT_S - 0.5 ? (again ? 'They keep drifting.' : 'Since it was last seen, it drifts.') : tool.t < ROUTE_S ? 'This is where it may be when you get there.' : 'One boat, one tank, and home again.');
       if (tool.resting && this.shown !== tool.now) this.tell(tool.now!);
     } else if (this.mode === 'form') words.say('');
     this.place();
@@ -145,14 +151,38 @@ export class SearchPage {
     const { tool } = this;
     const s = this.mode === 'plan' ? tool.now : null;
     const at = s ? [[0, 0] as const, tool.harbour(), s.plan.start] : [];
-    this.labels.forEach((e, i) => {
+    const tag = $('tag').getBoundingClientRect();
+    this.labels.slice(0, LEFT).forEach((e, i) => {
       const q = at[i] && (i < 2 || tool.t > DRIFT_S) ? tool.world.toScreen(at[i][0], at[i][1]) : null;
       e.style.opacity = q ? '1' : '0';
       if (!q) return;
       const left = i === 2 ? s!.plan.start[0] < 0 : at[i][0] < s!.plan.start[0] && i === 1;
-      const x = left && q.x - 14 - e.offsetWidth > 8 ? q.x - 14 - e.offsetWidth : Math.min(q.x + 14, innerWidth - 8 - e.offsetWidth);
-      e.style.transform = `translate(${x.toFixed(1)}px, ${(q.y + [-26, 4, 6][i]).toFixed(1)}px)`;
+      const [w, h] = [e.offsetWidth, e.offsetHeight];
+      const x = left && q.x - 14 - w > 8 ? q.x - 14 - w : Math.min(q.x + 14, innerWidth - 8 - w);
+      const y = q.y + [-26, 4, 6][i];
+      // Where the line at the top right stands in the way, on another side of its place.
+      const [tx, ty] = [[x, y], [x, q.y + 6], [q.x - 14 - w, y], [q.x - 14 - w, q.y + 6]].find(([a, b]) => a > 8 && (a + w < tag.left - 4 || a > tag.right || b > tag.bottom || b + h < tag.top)) ?? [x, tag.bottom + 4];
+      e.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px)`;
     });
+    this.placeLeft(s);
+  }
+
+  /** At rest the glow is what is left after this search. Its label stands beside its brightest place, clear of the lines and of all other words. */
+  private placeLeft(s: Search | null): void {
+    const { tool } = this;
+    const e = this.labels[LEFT];
+    const q = s && tool.resting ? tool.world.toScreen(...tool.left) : null;
+    e.style.opacity = q ? '1' : '0';
+    if (!q) { this.put.key = ''; return; }
+    const key = [innerWidth, innerHeight, q.x.toFixed(0), q.y.toFixed(0), $('search').className].join();
+    if (key !== this.put.key) {
+      const words = [$('call'), $('tag'), $('search'), $('corner'), ...this.labels.filter((l, i) => i < LEFT && l.style.opacity === '1')].map((l): Box => { const b = l.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
+      // The harbour is often out of sight, so the straight ways are followed in small steps, as far as they show.
+      const steps = (w: readonly Pt[]): Pt[] => w.flatMap((p, i) => (i ? Array.from({ length: 24 }, (_, k): Pt => [w[i - 1][0] + ((p[0] - w[i - 1][0]) * (k + 1)) / 24, w[i - 1][1] + ((p[1] - w[i - 1][1]) * (k + 1)) / 24]) : [p]));
+      const lines = [tool.ways.pattern, steps([tool.ways.out[0], tool.ways.pattern[0]]), steps(tool.ways.home)].map((w) => w.map((p) => tool.world.toScreen(...p)).filter((p) => p !== null));
+      this.put = { key, at: beside(q, [e.offsetWidth, e.offsetHeight], [innerWidth, innerHeight], words, lines) };
+    }
+    e.style.transform = `translate(${this.put.at![0].toFixed(1)}px, ${this.put.at![1].toFixed(1)}px)`;
   }
 
   // ------------------------------------------------------------ the plan
