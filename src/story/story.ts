@@ -567,11 +567,11 @@ export class Story {
     const near = this.near(t);
     const last = smooth(at.stop - 1.6, at.marker + 0.7, t);
     const glide = Math.max(0, k - at.grown);
-    // Wide enough for the whole glow, which fills about 60% of the width, and slowly closer.
-    const full = this.glowKm * lerp(1.22, 1.10, smooth(at.grown - 0.6, at.app, k));
-    const wide = lerp(lerp(lerp(D * 0.46, full, out), D * 1.24, near), answer.app.found ? D * 0.50 : 1.9 * this.offKm, last);
     // On a phone the whole glow is a thumb wide, and its lights run together. While the page asks, the view goes in until they stand apart.
     const into = this.into(t);
+    // Wide enough for the whole glow, which fills about 60% of the width, and slowly closer.
+    const full = this.glowKm * lerp(1.22, 1.10, smooth(at.grown - 0.6, at.app, k));
+    const wide = lerp(lerp(lerp(D * 0.46, full, out) * lerp(1, PHONE.wide, into), D * 1.24, near), answer.app.found ? D * 0.50 : 1.9 * this.offKm, last);
     const low = this.close ? last : 0;
     const boat = this.wayPoint(reveal.beat(t).appKm);
     const mid = lerp(0.60, 0.80, smooth(at.grown - 0.6, at.app, k));
@@ -586,7 +586,7 @@ export class Story {
     const down = lerp(lerp(lerp(lerp(17, 18.5, out), PHONE.down, into), 19.5, near), this.close ? LOW.down : 25, last);
     // It ends looking along the way the boat came, so that the water it has searched lies in front of the find.
     const heading = lerpAngle(this.p.stage.drift * RAD + turn + 0.010 * glide, Math.atan2(P[0], P[1]) - 5 * RAD, low);
-    const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide * lerp(1, PHONE.wide, into), heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
+    const cam = this.over(f, low > 0 ? Math.exp(lerp(Math.log(D * 1.24), Math.log(LOW.wide), low)) : wide, heading, down, LENS, lerp(lerp(0.02, 0.0, near), LOW.side, low), lerp(lerp(lerp(0, 2.4, out), 4.6, near), this.close ? LOW.raise : 0, last));
     // Let go of the lamp's place in the picture slowly, once it moves.
     const hold = t < DISSOLVE_S ? 0 : 1 - smooth(DISSOLVE_S, at.grown - 1, t);
     return { ...cam, heading: cam.heading + this.turned.heading * hold, pitch: cam.pitch + this.turned.pitch * hold };
