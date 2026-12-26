@@ -8,6 +8,8 @@ import { verdict, type VerdictMeta } from '../story/verdict.ts';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** Seconds into the recording at which the first button was pressed. */
 export const PRESSED_S = 9.3;
+/** Seconds into the recording at which the real position shows. From there on there is nothing to skip. */
+export const HERE_S = 62.97;
 
 export class FlatFilm {
   state: 'ask' | 'play' | 'end' = 'ask';
@@ -46,7 +48,7 @@ export class FlatFilm {
     $('title').classList.toggle('off', s !== 'ask');
     $('checked').hidden = s !== 'ask';
     $('checked').classList.remove('off');
-    $('skip').hidden = s !== 'play';
+    $('skip').hidden = s !== 'play' || this.video.currentTime >= HERE_S;
     words.number('');
     words.tag(s === 'play' ? 'Recorded from the live app' : s === 'end' ? `<b>Real data:</b> NOAA buoy ${this.meta.id}, its place and drift` : '<b>Drawn:</b> the boat, the sea');
     words.say(s === 'ask' ? ASK : s === 'end' ? verdict(this.answer, this.meta, null, false) : '');

@@ -149,6 +149,8 @@ export class Story {
   }
 
   get boatAt(): { x: number; y: number } { return this.p.boat; }
+  /** The two lights once the real position shows, km: the real buoy, and the app's search boat where its search ended. */
+  get found(): { buoy: Pt; boat: Pt } { const { x, y } = this.p.app.at(this.p.reveal.stopKm); return { buoy: this.p.answer.truth, boat: [x, y] }; }
   /** When the page asks where you would look. */
   get asksAt(): number { return this.p.reveal.at.ask; }
 

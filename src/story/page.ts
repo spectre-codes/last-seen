@@ -2,6 +2,7 @@
 import type { World } from '../render/world.ts';
 import { TANK_KM, type Pt } from '../model/track.ts';
 import { checked } from '../proof/big.ts';
+import { beside, boxOf, type Box } from '../search/room.ts';
 import type { Answer } from './answer.ts';
 import { SHOTS, type Status, type Story } from './story.ts';
 import { notes } from './notes.ts';
@@ -17,6 +18,9 @@ const DAY = { day: 'numeric', month: 'long', year: 'numeric' } as const;
 
 export class Page {
   private readonly labels = new Map<string, { e: HTMLElement; side: number; on: boolean }>();
+  /** The names of the two lights, and where each stands from its light, px. Found once for each size of the page. */
+  private readonly named = ['The buoy', "The app's boat"].map((t) => { const e = document.createElement('div'); e.className = 'label light'; e.textContent = t; e.style.opacity = '0'; $('labels').append(e); return { e, off: [0, 0] }; });
+  private namedAt = '';
 
   constructor(private readonly story: Story, private readonly world: World, private readonly answer: Answer, private readonly meta: Meta) {
     $('photo').querySelector('img')!.src = `${import.meta.env.BASE_URL}buoy-noaa.webp`;
@@ -32,13 +36,15 @@ export class Page {
     $('corner').classList.toggle('off', s.phase === 'opening');
     $('checked').hidden = s.phase !== 'opening';
     $('checked').classList.toggle('off', s.t < SHOTS[2] + 1.8);
-    $('skip').hidden = s.phase === 'end';
+    // Nothing to skip once the answer is on the screen.
+    $('skip').hidden = s.phase === 'end' || s.phase === 'dive' || s.phase === 'above' && s.beat!.marker > 0;
     $('sea').classList.toggle('draw', s.phase === 'plan');
     $('title').classList.toggle('off', s.phase !== 'opening');
     $('photo').classList.toggle('off', s.phase !== 'end' || s.t < 1.0 || s.t > 4.4);
     this.number(s);
     this.kind(s);
     this.place(s);
+    this.name(s);
   }
 
   private line(s: Status): [string, boolean] {
@@ -121,6 +127,32 @@ export class Page {
       e.style.transform = `translate(${x.toFixed(1)}px, ${(p.y + dy).toFixed(1)}px)`;
     };
     put('seen', 'Last seen', [0, 0], (s.phase === 'plan' && s.plannedKm < 0.5) || (s.phase === 'above' && b!.hour > 1.2 && s.t < this.story.asksAt), 16, 14);
+  }
+
+  /** "It was here": what the two lights are. The names keep clear of both lights, of each other and of all other words. */
+  private name(s: Status): void {
+    const on = s.phase === 'above' && s.beat!.marker >= 1;
+    if (!on && !(s.phase === 'dive' && s.t < 0.5)) { for (const { e } of this.named) e.style.opacity = '0'; this.namedAt = ''; return; }
+    const { buoy, boat } = this.story.found;
+    const at = [buoy, boat].map((p) => this.world.toScreen(...p));
+    const key = `${innerWidth} ${innerHeight}`;
+    if (on && key !== this.namedAt && at[0] && at[1]) {
+      this.namedAt = key;
+      const r = Math.max(12, 0.017 * innerHeight);
+      const words: Box[] = [...at.map((p): Box => [p!.x - r, p!.y - r, p!.x + r, p!.y + r]), ...['say', 'tag', 'corner'].map((id) => boxOf($(id)))];
+      this.named.forEach((n, i) => {
+        const [p, other] = [at[i]!, at[1 - i]!];
+        const size = [n.e.offsetWidth, n.e.offsetHeight] as const;
+        const [x, y] = beside(p, size, [innerWidth, innerHeight], words, [], p.x < other.x ? Math.PI : 0);
+        n.off = [x - p.x, y - p.y];
+        words.push([x, y, x + size[0], y + size[1]]);
+      });
+    }
+    this.named.forEach(({ e, off }, i) => {
+      const p = at[i];
+      e.style.opacity = on && p ? '1' : '0';
+      if (p) e.style.transform = `translate(${(p.x + off[0]).toFixed(1)}px, ${(p.y + off[1]).toFixed(1)}px)`;
+    });
   }
 
   private notes(): void {

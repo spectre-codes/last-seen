@@ -212,6 +212,8 @@ button { touch-action: manipulation; font: 600 17px/1 Archivo, system-ui, sans-s
 }
 #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; font-size: var(--lab); font-weight: 540; line-height: 1.15; }
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; transition: opacity 0.5s; text-shadow: var(--soft); }
+/* The names of the two lights lie on many small lights. */
+.label.light { text-shadow: 0 0 0.16em rgb(2 7 12 / 0.9), 0 0 0.4em rgb(2 7 12 / 0.9), 0 0 0.9em rgb(2 7 12 / 0.8); }
 #notes { max-width: 44rem; width: calc(100vw - 32px); max-height: 84vh; overflow: auto; border: 0; border-radius: 4px; padding: clamp(20px, 4vw, 40px); background: #0b151c; color: var(--ink); font-weight: 420; }
 #notes::backdrop { background: rgb(3 7 11 / 0.6); }
 #notes h1:focus { outline: none; }
