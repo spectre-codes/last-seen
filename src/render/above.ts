@@ -59,7 +59,17 @@ float topo(vec2 p, float pl) {
   vec2 A = mat2(0.80, 0.60, -0.60, 0.80) * P, B = mat2(0.28, 0.96, -0.96, 0.28) * P, D = mat2(-0.71, 0.71, -0.71, -0.71) * P;
   float n1 = NZ(A, 38.0, y) - 0.5, n2 = NZ(B, 14.0, x) - 0.5, n3 = NZ(D, 5.2, z) - 0.5, n4 = NZ(A + 3.0, 2.1, x) - 0.5;
   float n = n1 * 0.85 + n2 * 0.74 + n3 * 0.30 + n4 * 0.10;
-  float h = clamp(cv * 1.25 - 0.20 + n * (0.50 + 0.75 * cv), 0.0, 1.0);
+  float r = cv * 1.25 - 0.20 + n * (0.50 + 0.75 * cv), h = clamp(r, 0.0, 1.0);
+  // Where the cover is thick, r lies above 1 nearly everywhere, and the limit would cut all tops to one flat plate.
+  // There the height bends towards the limit instead, so that hills and hollows stay.
+  float thick = smoothstep(0.72, 1.0, cv);
+  if (thick > 0.0) {
+    // Large hills first; the small ones come in groups, or their pattern would be seen to repeat towards the horizon.
+    float hills = NZ(B + 21.0, 83.0, z) - 0.5, some = smoothstep(-0.16, 0.20, hills + n1 * 0.6);
+    float q = r - 0.10 + (hills * 1.05 + n1 * 0.55 + n2 * 0.75 + n3 * mix(-0.05, 0.55, some) + n4 * 0.22) * thick;
+    // No hollow goes down to the sea: the cover stays as closed as the satellite saw it.
+    h = mix(h, q < 0.40 ? max(q, 0.26) : 0.40 + 0.66 * (1.0 - exp((0.40 - q) / 0.66)), thick);
+  }
   // A small cloud is a low one with a round top: its sides follow a circle, so that no top ends in a point.
   float cap = mix(0.12, 0.70, smoothstep(0.16, 0.85, cv)), x = min(h / cap, 1.0), low = cap * sqrt(x * (2.0 - x));
   // For the last shot, 5 km up, the clouds are drawn flatter so that the horizon stays open.
